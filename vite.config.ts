@@ -24,7 +24,8 @@ export default defineConfig({
       fileName: (format) => `index.${format === 'es' ? 'js' : 'cjs'}`,
     },
     rollupOptions: {
-      external: ['vue', 'vuetify', 'lodash'],
+      // with subpaths: the components import from 'vuetify/components', a plain 'vuetify' entry bundled Vuetify in
+      external: [/^vue$/, /^vuetify($|\/)/, /^lodash($|\/)/],
       output: {
         globals: {
           vue: 'Vue',
