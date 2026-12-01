@@ -21,7 +21,7 @@ const convertToSI = (value: number, from: ThermalConductivityUnit): number => {
 };
 const convertFromSI = (value: number, to: ThermalConductivityUnit): number => {
   switch (to) {
-    // case 'W/mK':
+    case 'W/mK':
     case 'W/(m*K)':
       return value;
     case 'kW/mK':

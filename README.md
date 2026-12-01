@@ -1,4 +1,4 @@
-# v-unit-numeric-text-field
+# v-numeric-text-field-unit
 
 Vue 3 component for numeric text fields with unit conversion.
 
@@ -18,7 +18,7 @@ import { ref } from 'vue'
 import { VNumericTextFieldUnit, settingsTemperature } from '@enrag/v-numeric-text-field-unit'
 
 const temperature = ref(273.15 + 20)
-const temperatureSettings = ref(settingsTemperature)
+const temperatureSettings = ref(structuredClone(settingsTemperature)) // copy, see "Available Preset Settings"
 </script>
 
 <template>
@@ -47,7 +47,7 @@ const customSettings = ref<NumericTextFieldUnitSettings<'temperature'>>({
   label: 'Processing Temperature',
   min: 0,
   max: 150,
-  baseUnit: '°C'
+  baseUnit: '°C',
   units: [
     { unit: '°C', precision: 2 },
     { unit: '°F', precision: 2 },
@@ -91,6 +91,10 @@ import {
 } from '@enrag/v-numeric-text-field-unit'
 ```
 
+Switching the unit in the field writes the chosen unit into `currentUnit` of the bound settings object, so the
+parent can read it. The presets are shared objects: bind a copy (`structuredClone(settingsTemperature)` or
+`{ ...settingsTemperature }`), otherwise a unit switch in one field switches every field bound to the same preset.
+
 ### Using VNumericTextField (Without Units)
 
 ```vue
@@ -112,7 +116,7 @@ const value = ref(0)
 - 🔄 Automatic unit conversion
 - 📏 Pre-configured units (length, mass flow, volume flow, pressure, temperature, density)
 - ✨ Full TypeScript support
-- 🎨 Vuetify 3 integration
+- 🎨 Vuetify 4 integration
 
 ## License
 

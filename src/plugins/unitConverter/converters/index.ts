@@ -2,6 +2,8 @@ import type { Converter, QuantityType } from '../types';
 import areaConverter from './area';
 import pressureConverter from './pressure';
 import densityConverter from './density';
+import dynamicViscosityConverter from './dynamicViscosity';
+import kinematicViscosityConverter from './kinematicViscosity';
 import lengthConverter from './length';
 import molarEnergyConverter from './molarEnergy';
 import molarEntropyConverter from './molarEntropy';
@@ -25,6 +27,8 @@ const converters: Converter<QuantityType>[] = [
   areaConverter,
   pressureConverter,
   densityConverter,
+  dynamicViscosityConverter,
+  kinematicViscosityConverter,
   lengthConverter,
   molarEnergyConverter,
   molarEntropyConverter,

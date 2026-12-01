@@ -30,6 +30,8 @@ const { numberToScientificNotation, round } = useUnitConverter();
 
 const focused = ref<boolean>(false);
 const mouseOver = ref<boolean>(false);
+// text shown when the field got the focus, null while not focused
+let inputOnFocus: string | null = null;
 
 const numberToString = (x: number | null, round: boolean = true): string => {
   if (x == null || isNaN(x)) return '';
@@ -156,8 +158,9 @@ const handleNumber = (event: KeyboardEvent) => {
 };
 
 const handleEscape = (_event: KeyboardEvent) => {
-  // reset value to model value and unfocus
-  input.value = numberToString(model.value);
+  // discard the edit and unfocus: restore the unrounded text shown on focus, so the blur sees an unchanged
+  // input and leaves the model alone (the rounded text would overwrite the model with the rounded value)
+  input.value = inputOnFocus ?? numberToString(model.value, false);
 
   textfield.value?.blur();
   return;
@@ -266,7 +269,15 @@ const onFocusChange = (newValue: boolean) => {
   focused.value = newValue;
   if (focused.value) {
     input.value = numberToString(model.value, false);
+    inputOnFocus = input.value;
   } else {
+    const unchanged = inputOnFocus != null && input.value === inputOnFocus;
+    inputOnFocus = null;
+    if (unchanged) {
+      // nothing edited: keep the model as it is (parsing the text again could change it), only round the display
+      input.value = numberToString(model.value);
+      return;
+    }
     const parsedValue = prepareAndParseInput();
     if (isNaN(parsedValue)) {
       console.error(`could not parse number: ${input.value}`);
