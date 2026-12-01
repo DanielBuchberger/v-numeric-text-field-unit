@@ -87,9 +87,13 @@ import {
   settingsVolumeFlow,
   settingsPressure,
   settingsTemperature,
-  settingsDensity
+  settingsDensity,
+  settingsStandardVolumeFlow
 } from '@enrag/v-numeric-text-field-unit'
 ```
+
+`settingsNormVolumeFlow` (Nm³ units in the quantity `volumeflow`) is deprecated: a standard volume is no
+operating volume, use `settingsStandardVolumeFlow` (quantity `standardVolumeflow`).
 
 Switching the unit in the field writes the chosen unit into `currentUnit` of the bound settings object, so the
 parent can read it. The presets are shared objects: bind a copy (`structuredClone(settingsTemperature)` or
@@ -110,11 +114,87 @@ const value = ref(0)
 </template>
 ```
 
+## Input
+
+- Only text that is a number or can still become one is accepted while typing (`-`, `1.`, `1e-` are fine,
+  `1.2.3` or letters are not). A typed `,` becomes `.`.
+- Pasted text is normalised: spaces and apostrophes as thousands separators are removed, with `.` and `,` the
+  last one is the decimal separator (`1.234,5` and `1,234.5` become `1234.5`).
+- The model is updated when the field loses the focus or on <kbd>Enter</kbd>. <kbd>Escape</kbd> discards the edit.
+- Outside the exponent range `minExpo`…`maxExpo` (default -3…5) values are shown in scientific notation (`1.5e-6`).
+  The focused field shows the full value, the unfocused one the value rounded to `precision`.
+- `integer` accepts neither a decimal point nor a negative exponent.
+- <kbd>Alt</kbd>+<kbd>↓</kbd> in `VNumericTextFieldUnit` opens the unit menu.
+
+## Quantities and Units
+
+Every quantity is a table of factors to its SI unit, available as `QUANTITIES`. The `type` of the settings selects
+the quantity, `baseUnit` (default: the SI unit) is the unit of the model value.
+
+| Quantity (`type`) | SI unit | Units |
+|---|---|---|
+| area | `m²` | `m²`, `dm²`, `cm²`, `mm²`, `km²` |
+| areaSpecificMassflow | `kg/(m²*s)` | `kg/(m²*s)`, `kg/(m²*h)`, `t/(m²*h)`, `t/(m²*d)` |
+| density | `kg/m³` | `kg/m³`, `g/m³`, `g/cm³`, `t/m³`, `kg/dm³`, `kg/l` |
+| dynamicViscosity | `Pas` | `Pas`, `mPas`, `µPas` |
+| energy | `J` | `J`, `kJ`, `MJ`, `GJ`, `Wh`, `kWh`, `MWh`, `kcal` |
+| energyFlow | `W` | `W`, `kW`, `MW`, `J/s`, `MJ/h`, `MJ/min` |
+| force | `N` | `N`, `daN`, `kN` |
+| heatFlux | `W/m²` | `W/m²`, `kW/m²`, `MW/m²` |
+| heatTransferCoefficient | `W/(m²*K)` | `W/(m²*K)`, `kW/(m²*K)`, `MW/(m²*K)`, `W/m²K`, `kW/m²K` |
+| kinematicViscosity | `m²/s` | `m²/s` |
+| length | `m` | `km`, `m`, `dm`, `cm`, `mm`, `µm`, `Å` |
+| mass | `kg` | `kg`, `g`, `mg`, `t` |
+| massflow | `kg/s` | `kg/s`, `kg/h`, `t/h`, `kg/min`, `t/d` |
+| molarEnergy | `J/mol` | `J/mol`, `J/kmol`, `kJ/mol`, `kJ/kmol`, `MJ/mol`, `MJ/kmol` |
+| molarEntropy | `J/molK` | `J/molK`, `J/kmolK`, `kJ/molK`, `kJ/kmolK` |
+| molarFlow | `mol/s` | `mol/s`, `kmol/s`, `mol/h`, `kmol/h` |
+| molarMass | `kg/mol` | `kg/mol`, `g/mol`, `kg/kmol` |
+| molarVolume | `Nm³/mol` | `Nm³/mol`, `m³/mol`, `Nm³/kmol`, `m³/kmol` |
+| pressure | `Pa` | `Pa`, `kPa`, `MPa`, `bar`, `mbar`, `atm`, `hPa`, `mmWS`, `mmH₂O` |
+| ratio | `''` | `''`, `%`, `‰`, `ppm`, `h/a`, `%vol`, `%mol`, `%mass` |
+| rotationalSpeed | `Hz` | `Hz`, `rpm`, `1/s`, `1/min` |
+| specificEnergy | `J/kg` | `J/kg`, `kJ/kg`, `MJ/kg`, `kWh/kg`, `MWh/kg`, `kcal/kg`, `MJ/t`, `GJ/t`, `kWh/t` |
+| specificEntropy | `J/kgK` | `J/kgK`, `kJ/kgK`, `MJ/kgK` |
+| specificStandardVolume | `Nm³/kg` | `Nm³/kg`, `Nm³/t` |
+| specificSurface | `m²/kg` | `m²/kg`, `cm²/g`, `m²/g` |
+| standardDensity | `kg/Nm³` | `kg/Nm³`, `g/Nm³`, `g/Ncm³`, `mg/Nm³` |
+| standardVolumeflow | `Nm³/s` | `Nm³/h`, `Nm³/s` |
+| swellIndex | `m³/kg` | `m³/kg`, `ml/2g` |
+| temperature | `K` | `°C`, `K`, `°F` |
+| temperatureDifference | `K` | `K`, `°C`, `°F` |
+| thermalConductivity | `W/(m*K)` | `W/(m*K)`, `kW/(m*K)`, `MW/(m*K)`, `GW/(m*K)`, `W/mK`, `kW/mK`, `MW/mK`, `GW/mK` |
+| time | `s` | `ms`, `s`, `min`, `h`, `d` |
+| unitless | `''` | `''` |
+| velocity | `m/s` | `m/s`, `m/min`, `km/h` |
+| volume | `m³` | `m³`, `dm³`, `l`, `cm³`, `ml` |
+| volumeflow | `m³/s` | `m³/h`, `m³/s`, `Nm³/h`, `Nm³/s` |
+| volumetricEnergy | `J/Nm³` | `J/Nm³`, `kJ/Nm³`, `MJ/Nm³`, `kWh/Nm³`, `MWh/Nm³`, `kcal/Nm³` |
+
+The calorie is the thermochemical one (1 kcal = 4.184 kJ). `temperatureDifference` converts without the zero point
+offset (a difference of 10 °C is 10 K). The Nm³ units of `volumeflow` are deprecated, use `standardVolumeflow`.
+
+### Converter API
+
+```typescript
+import { useUnitConverter } from '@enrag/v-numeric-text-field-unit'
+
+const { convert, getUnits, getSIUnit } = useUnitConverter()
+
+convert(1, 'pressure', 'bar', 'kPa') // 100
+convert(68, 'temperature', '°F', '°C') // 20
+getUnits('massflow') // ['kg/s', 'kg/h', 't/h', 'kg/min', 't/d']
+getSIUnit('energyFlow') // 'W'
+```
+
+Results are rounded to 15 significant digits, so they carry no floating point noise (300.1 K is 26.95 °C, not
+26.950000000000045 °C).
+
 ## Features
 
-- 📊 Numeric input with validation
+- 📊 Numeric input with validation, paste normalisation and scientific notation
 - 🔄 Automatic unit conversion
-- 📏 Pre-configured units (length, mass flow, volume flow, pressure, temperature, density)
+- 📏 37 quantities, from temperature and pressure to grate load and Blaine fineness
 - ✨ Full TypeScript support
 - 🎨 Vuetify 4 integration
 

@@ -1,6 +1,6 @@
 {
   "name": "@enrag/v-numeric-text-field-unit",
-  "version": "4.2.1",
+  "version": "4.3.0",
   "description": "Vue component for numeric text fields with unit conversion",
   "author": "Daniel Buchberger",
   "license": "MIT",
@@ -45,18 +45,15 @@
     "text-field"
   ],
   "peerDependencies": {
-    "lodash": "^4.18.1",
-    "vue": "^3.5.34",
+    "vue": "^3.5.0",
     "vuetify": "^4.0.0"
   },
   "devDependencies": {
-    "@types/lodash": "^4.17.24",
     "@vitejs/plugin-vue": "^6.0.7",
     "@vue/language-core": "^3.3.1",
     "@vue/test-utils": "^2.6.0",
     "@vue/tsconfig": "^0.9.1",
     "jsdom": "^31.0.1",
-    "lodash": "^4.18.1",
     "typescript": "^6.0.3",
     "vite": "^8.0.13",
     "vite-plugin-dts": "^5.0.1",
