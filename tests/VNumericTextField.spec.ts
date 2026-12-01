@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import VNumericTextField from '@/components/VNumericTextField.vue';
 
@@ -85,5 +85,140 @@ describe('VNumericTextField model updates', () => {
     await w.find('input').setValue('1.23456789e-9');
     await blur(w);
     expect(w.emitted('update:modelValue')).toEqual([[1.23456789e-9]]);
+  });
+
+  it('Enter commits the value and keeps the focus; the blur afterwards does not emit again', async () => {
+    const w = mount(VNumericTextField, {
+      props: {
+        modelValue: 1,
+        precision: 2,
+        hover: false,
+        'onUpdate:modelValue': (value: number | null) => w.setProps({ modelValue: value }),
+      },
+      attachTo: document.body,
+    });
+    wrapper = w;
+    await focus(w);
+    await w.find('input').setValue('12.345');
+    await w.find('input').trigger('keydown', { key: 'Enter' });
+    await flushPromises();
+    expect(w.emitted('update:modelValue')).toEqual([[12.345]]);
+    expect(document.activeElement).toBe(inputEl(w));
+    expect(inputEl(w).value).toBe('12.345');
+    await blur(w);
+    expect(w.emitted('update:modelValue')).toHaveLength(1);
+    expect(inputEl(w).value).toBe('12.35');
+  });
+});
+
+// simulates typing: beforeinput, and the browser's insertion if it was not prevented
+const type = async (w: VueWrapper, data: string) => {
+  const element = inputEl(w);
+  const event = new InputEvent('beforeinput', { data, inputType: 'insertText', cancelable: true, bubbles: true });
+  element.dispatchEvent(event);
+  if (!event.defaultPrevented) {
+    const start = element.selectionStart ?? element.value.length;
+    const end = element.selectionEnd ?? start;
+    element.value = element.value.slice(0, start) + data + element.value.slice(end);
+    element.setSelectionRange(start + data.length, start + data.length);
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  await flushPromises();
+  return event.defaultPrevented;
+};
+
+const paste = async (w: VueWrapper, text: string) => {
+  const event = new Event('paste', { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'clipboardData', { value: { getData: () => text } });
+  inputEl(w).dispatchEvent(event);
+  await flushPromises();
+};
+
+// focus, empty the field and put the caret at the end
+const focusEmpty = async (w: VueWrapper) => {
+  await focus(w);
+  await w.find('input').setValue('');
+};
+
+describe('VNumericTextField typing and pasting', () => {
+  it('lets digits through natively and rejects letters', async () => {
+    const w = mountField();
+    await focusEmpty(w);
+    expect(await type(w, '4')).toBe(false);
+    expect(await type(w, 'x')).toBe(true);
+    expect(await type(w, '2')).toBe(false);
+    expect(inputEl(w).value).toBe('42');
+  });
+
+  it('turns a typed decimal comma into a point', async () => {
+    const w = mountField();
+    await focusEmpty(w);
+    await type(w, '1');
+    await type(w, ',');
+    await type(w, '5');
+    expect(inputEl(w).value).toBe('1.5');
+  });
+
+  it('rejects a second decimal point, a second e and a misplaced minus', async () => {
+    const w = mountField();
+    await focusEmpty(w);
+    for (const char of '1.5') await type(w, char);
+    expect(await type(w, '.')).toBe(true);
+    expect(await type(w, 'e')).toBe(false);
+    expect(await type(w, 'e')).toBe(true);
+    expect(await type(w, '-')).toBe(false); // directly after e
+    expect(await type(w, '-')).toBe(true);
+    expect(inputEl(w).value).toBe('1.5e-');
+  });
+
+  it('integer mode rejects the decimal point', async () => {
+    const w = mountField({ integer: true });
+    await focusEmpty(w);
+    await type(w, '7');
+    expect(await type(w, '.')).toBe(true);
+    expect(await type(w, ',')).toBe(true);
+    expect(inputEl(w).value).toBe('7');
+  });
+
+  it('normalises pasted text with thousands separators and decimal comma', async () => {
+    const w = mountField();
+    await focusEmpty(w);
+    await paste(w, '1.234,5');
+    expect(inputEl(w).value).toBe('1234.5');
+    await blur(w);
+    expect(w.emitted('update:modelValue')).toEqual([[1234.5]]);
+  });
+
+  it('rejects pasted text that is no number', async () => {
+    const w = mountField();
+    await focusEmpty(w);
+    await type(w, '3');
+    await paste(w, 'abc');
+    expect(inputEl(w).value).toBe('3');
+  });
+
+  it('repairs an edit that leaves a minus without its e (Android, deletion)', async () => {
+    const w = mountField();
+    await focus(w);
+    await w.find('input').setValue('1e-5');
+    await w.find('input').setValue('1-5');
+    await flushPromises();
+    expect(inputEl(w).value).toBe('15');
+  });
+
+  it('undoes an edit that bypassed beforeinput and cannot become a number', async () => {
+    const w = mountField();
+    await focus(w);
+    await w.find('input').setValue('12');
+    await w.find('input').setValue('12x');
+    await flushPromises();
+    expect(inputEl(w).value).toBe('12');
+  });
+
+  it('registers no document-wide listeners', () => {
+    const spy = vi.spyOn(document, 'addEventListener');
+    mountField();
+    expect(spy.mock.calls.map((call) => call[0])).not.toContain('selectionchange');
+    spy.mockRestore();
   });
 });
