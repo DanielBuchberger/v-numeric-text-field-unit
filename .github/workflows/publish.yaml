@@ -48,8 +48,8 @@ jobs:
         run: |
           git checkout -b release/${{env.RELEASE_VERSION}}
 
-      - name: Install dependencies and build
-        run: npm ci && npm run build
+      - name: Install dependencies, check and build
+        run: npm ci && npm run typecheck && npm test && npm run build
 
       - name: Patch version
         env:

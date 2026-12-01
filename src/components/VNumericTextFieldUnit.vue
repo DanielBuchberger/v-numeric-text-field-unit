@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useAttrs, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, useAttrs, watch } from 'vue';
 import {
   VMenu,
   VIcon,
@@ -38,25 +38,20 @@ const props = withDefaults(defineProps<Props>(), {
   hideUnit: false,
 });
 
-const { convert, getSIUnit } = useUnitConverter();
+const { convert, getSIUnit, round } = useUnitConverter();
 
 const numerictextfield = ref();
 
-const currentUnitSettings = computed({
-  get() {
-    return settings.value.currentUnit
-      ? settings.value.currentUnit
-      : settings.value.units[0];
-  },
-  set(newValue) {
-    settings.value.currentUnit = newValue;
-  },
-});
+const currentUnitSettings = computed(
+  () => settings.value.currentUnit ?? settings.value.units[0],
+);
 const currentUnit = computed(() => currentUnitSettings.value.unit);
 const currentPrecision = computed(() => currentUnitSettings.value.precision);
 
 const changeUnit = (unit: UnitSettings<QuantityType>) => {
-  currentUnitSettings.value = unit;
+  // mutates the bound settings object on purpose: consumers (P146) read currentUnit from their own object after a
+  // unit switch, also with a one-way :settings binding. Bind a copy of a preset, not the shared preset itself.
+  settings.value.currentUnit = unit;
 };
 
 const validate = () => {
@@ -73,15 +68,22 @@ const baseUnit = computed(
     settings.value.baseUnit ? settings.value.baseUnit : siUnit.value,
 );
 
+// limits converted into the current unit, rounded to 15 significant digits: without rounding, a minimum of
+// 300.1 K comes out as 26.950000000000045 °C, rejects an input of 26.95 °C and shows the noise in the message
+const convertLimit = (limit: number) =>
+  round(
+    convert<QuantityType>(
+      limit,
+      settings.value.type,
+      baseUnit.value,
+      currentUnit.value,
+    ),
+  );
+
 const minRule = (v: string) => {
   if (settings.value.min == undefined) return true;
   const float = parseFloat(v);
-  const minConverted = convert<QuantityType>(
-    settings.value.min,
-    settings.value.type,
-    baseUnit.value,
-    currentUnit.value,
-  );
+  const minConverted = convertLimit(settings.value.min);
   return (
     float >= minConverted ||
     `Input below minimum value of ${minConverted} ${currentUnitSettings.value.unit}`
@@ -91,12 +93,7 @@ const minRule = (v: string) => {
 const maxRule = (v: string) => {
   if (settings.value.max == undefined) return true;
   const float = parseFloat(v);
-  const maxConverted = convert<QuantityType>(
-    settings.value.max,
-    settings.value.type,
-    baseUnit.value,
-    currentUnit.value,
-  );
+  const maxConverted = convertLimit(settings.value.max);
   return (
     float <= maxConverted ||
     `Input above maximum value of ${maxConverted} ${currentUnitSettings.value.unit}`
@@ -131,10 +128,12 @@ const input = computed({
   },
 });
 
+// watch the model ref, not settings.value: the latter is only the object bound at setup, a replaced settings
+// object (new unit, new min/max) would not be validated again. Validate after the field shows the new value.
 watch(
-  settings.value,
+  settings,
   () => {
-    validate();
+    nextTick(validate);
   },
   { deep: true },
 );

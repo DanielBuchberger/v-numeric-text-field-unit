@@ -31,8 +31,13 @@ export function useUnitConverter() {
     return converter;
   };
   const round = (value: number | string, precision?: number): number => {
-    if (precision == undefined) precision = 12; // avoid floating point artifacts (https://floating-point-gui.de/)
-    return _.round(_.isNumber(value) ? value : Number.parseFloat(value), precision);
+    const number = _.isNumber(value) ? value : Number.parseFloat(value);
+    if (precision == undefined) {
+      // avoid floating point artifacts (https://floating-point-gui.de/): 15 significant digits, not decimal places,
+      // otherwise small values lose digits (1.23456789e-9 would become 1.235e-9)
+      return Number.isFinite(number) ? Number(number.toPrecision(15)) : number;
+    }
+    return _.round(number, precision);
   };
   const numberToScientificNotation = ({
     value,
@@ -46,30 +51,20 @@ export function useUnitConverter() {
     precision?: number;
   }) => {
     value = _.isString(value) ? parseFloat(value) : value;
-    // eslint-disable-next-line prefer-const
-    let { coefficient, exponent } = getCoefficientAndExponent(value);
-    if (precision != undefined) {
-      coefficient = round(coefficient, precision);
+    const { exponent } = getCoefficientAndExponent(value);
+    const belowMin = minExpo != undefined && exponent < minExpo;
+    const aboveMax = maxExpo != undefined && exponent > maxExpo;
+    if (!belowMin && !aboveMax) {
+      return round(value, precision).toString();
     }
-    let valueString;
-    const scientificNotation = (coeff: number, expo: number) => `${coeff}e${expo}`;
-    const decimalNotation = (value: number) => round(value, precision).toString();
-    if (minExpo == undefined && maxExpo == undefined) {
-      valueString = decimalNotation(value);
-    } else if (minExpo != undefined && maxExpo != undefined) {
-      valueString = exponent < minExpo && exponent > maxExpo ? scientificNotation(coefficient, exponent) : decimalNotation(value);
-    } else if (minExpo != undefined) {
-      valueString = exponent < minExpo ? scientificNotation(coefficient, exponent) : decimalNotation(value);
-    } else if (maxExpo != undefined) {
-      valueString = exponent > maxExpo ? scientificNotation(coefficient, exponent) : decimalNotation(value);
-    } else {
-      valueString = decimalNotation(value);
-    }
-    return valueString;
+    // precision = decimal places of the coefficient; rounding it may carry into the exponent (9.999e-7 -> 1.00e-6),
+    // so coefficient and exponent are both taken from the rounded number
+    const rounded = precision != undefined ? getCoefficientAndExponent(value, precision) : getCoefficientAndExponent(round(value));
+    return `${rounded.coefficient}e${rounded.exponent}`;
   };
-  const getCoefficientAndExponent = (value: number): { coefficient: number; exponent: number } => {
+  const getCoefficientAndExponent = (value: number, precision?: number): { coefficient: number; exponent: number } => {
     const [coefficient, exponent] = value
-      .toExponential()
+      .toExponential(precision)
       .split('e')
       .map((x) => parseFloat(x));
     return { coefficient, exponent };
