@@ -25,7 +25,7 @@ export default defineConfig({
     },
     rollupOptions: {
       // with subpaths: the components import from 'vuetify/components', a plain 'vuetify' entry bundled Vuetify in
-      external: [/^vue$/, /^vuetify($|\/)/, /^lodash($|\/)/],
+      external: [/^vue$/, /^vuetify($|\/)/],
       output: {
         globals: {
           vue: 'Vue',
