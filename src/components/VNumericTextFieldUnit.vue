@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useAttrs, watch } from 'vue';
+import { computed, nextTick, ref, useAttrs, useSlots, watch } from 'vue';
 import {
   VMenu,
   VIcon,
@@ -58,9 +58,17 @@ const validate = () => {
   return numerictextfield.value?.validate();
 };
 
-const lockUnit = ref<boolean>(false);
-
 const attrs = useAttrs();
+const slots = useSlots();
+
+const showUnitMenu = computed(() => settings.value.units.length > 1 && !props.hideUnit);
+// the component renders its own append slot with the unit menu, the consumer's append content goes into it
+const passthroughSlots = computed(() => {
+  if (!showUnitMenu.value) return slots;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { append, ...rest } = slots;
+  return rest;
+});
 
 const siUnit = computed(() => getSIUnit(settings.value.type));
 const baseUnit = computed(
@@ -143,24 +151,54 @@ const attrsFiltered = computed(() => {
   return filtered;
 });
 
-const dialogElement = ref<HTMLElement | null>(null);
+const rootElement = (): HTMLElement | undefined => numerictextfield.value?.$el as HTMLElement | undefined;
+const inputElement = (): HTMLInputElement | null => rootElement()?.querySelector('input') ?? null;
 
-onMounted(() => {
-  // Find parent dialog element
-  const parent = document.querySelector('[role="dialog"]');
-  if (parent) {
-    dialogElement.value = parent as HTMLElement;
+const menuOpen = ref(false);
+const menuZIndex = ref(9999);
+const unitList = ref<VList>();
+let openedByKeyboard = false;
+
+// z-index of the dialog this field is in (not any dialog on the page), taken when the menu opens: the dialog's
+// stack z-index can change while the field lives
+const updateMenuZIndex = () => {
+  const dialog = rootElement()?.closest<HTMLElement>('[role="dialog"]');
+  if (dialog == null) {
+    menuZIndex.value = 9999; // fallback
+    return;
+  }
+  const dialogZ = parseInt(getComputedStyle(dialog).zIndex) || 200;
+  menuZIndex.value = dialogZ + 1000; // menu always 1000 higher than the dialog
+};
+
+watch(menuOpen, (open) => {
+  if (open) {
+    updateMenuZIndex();
+    return;
+  }
+  if (openedByKeyboard) {
+    // back to the input after a choice or Escape, not to the activator icon
+    openedByKeyboard = false;
+    nextTick(() => inputElement()?.focus());
   }
 });
 
-const menuZIndex = computed(() => {
-  if (dialogElement.value) {
-    const dialogZ =
-      parseInt(getComputedStyle(dialogElement.value).zIndex) || 200;
-    return dialogZ + 1000; // Menu always 1000 higher than dialog
-  }
-  return 9999; // fallback
-});
+// Alt+ArrowDown in the input opens the unit menu and focuses the current unit (the icon is no tab stop)
+const onKeydown = (event: KeyboardEvent) => {
+  if (!showUnitMenu.value || !event.altKey || event.key != 'ArrowDown') return;
+  event.preventDefault();
+  openedByKeyboard = true;
+  menuOpen.value = true;
+  const index = Math.max(
+    0,
+    settings.value.units.findIndex((item) => item.unit == currentUnit.value),
+  );
+  // the menu content renders after the overlay activated
+  setTimeout(() => {
+    const items = (unitList.value?.$el as HTMLElement | undefined)?.querySelectorAll<HTMLElement>('.v-list-item');
+    items?.[index]?.focus();
+  });
+};
 
 defineExpose({ numerictextfield });
 </script>
@@ -178,14 +216,17 @@ defineExpose({ numerictextfield });
     :rules="rules"
     :suffix="props.hideUnit ? undefined : currentUnit"
     v-bind="attrsFiltered"
+    @keydown="onKeydown"
   >
     <!-- have to skip ts checks -->
-    <!-- @vue-skip -->
-    <template v-for="(slot, name) in $slots" #[name]="slot">
+    <!-- @vue-ignore -->
+    <template v-for="(slot, name) in passthroughSlots" #[name]="slot">
       <slot :name="name" v-bind="slot"></slot>
     </template>
-    <template v-if="settings.units.length > 1 && !props.hideUnit" #append>
+    <template v-if="showUnitMenu" #append="slotProps">
+      <slot name="append" v-bind="slotProps ?? {}"></slot>
       <v-menu
+        v-model="menuOpen"
         close-on-content-click
         location="bottom"
         transition="slide-y-transition"
@@ -194,17 +235,19 @@ defineExpose({ numerictextfield });
         <template #activator="{ props }">
           <v-icon
             v-bind="props"
+            aria-label="Change unit (Alt+ArrowDown)"
             class="switch-unit-button"
-            :disabled="lockUnit"
+            role="button"
             :tabindex="-1"
           >
             mdi-menu-down
           </v-icon>
         </template>
-        <v-list>
+        <v-list ref="unitList">
           <v-list-item
             v-for="(item, index) in settings.units"
             :key="index"
+            :active="item.unit == currentUnit"
             @click="changeUnit(item)"
           >
             <v-list-item-title>{{ item.unit }}</v-list-item-title>

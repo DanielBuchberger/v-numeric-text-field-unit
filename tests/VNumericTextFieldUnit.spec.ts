@@ -99,3 +99,66 @@ describe('VNumericTextFieldUnit validation', () => {
     expect(w.text()).not.toContain('Input below minimum');
   });
 });
+
+const wait = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
+const menuItems = () => Array.from(document.querySelectorAll<HTMLElement>('.v-list-item'));
+
+describe('VNumericTextFieldUnit unit menu', () => {
+  it('Alt+ArrowDown opens the menu on the current unit, choosing returns the focus to the input', async () => {
+    const settings = reactive(temperature({ currentUnit: { unit: 'K', precision: 2 } }));
+    const w = mountField({ modelValue: 293.15, settings });
+    inputEl(w).focus();
+    await flushPromises();
+    await w.find('input').trigger('keydown', { key: 'ArrowDown', altKey: true });
+    await flushPromises();
+    await wait();
+    expect(document.activeElement?.textContent?.trim()).toBe('K');
+    const fahrenheit = menuItems().find((el) => el.textContent?.trim() == '°F')!;
+    fahrenheit.focus();
+    fahrenheit.click();
+    await flushPromises();
+    await wait();
+    expect(settings.currentUnit?.unit).toBe('°F');
+    expect(document.activeElement).toBe(inputEl(w));
+  });
+
+  it('marks the current unit in the menu', async () => {
+    const w = mountField({ modelValue: 293.15, settings: temperature() });
+    await w.find('.switch-unit-button').trigger('click');
+    await flushPromises();
+    const active = menuItems().filter((el) => el.classList.contains('v-list-item--active'));
+    expect(active.map((el) => el.textContent?.trim())).toEqual(['°C']);
+  });
+
+  it('takes the z-index of the dialog the field is in', async () => {
+    document.body.innerHTML = '<div role="dialog" style="z-index: 2400"><div id="host"></div></div>';
+    wrapper = mount(VNumericTextFieldUnit, {
+      props: { modelValue: 293.15, settings: temperature() },
+      attachTo: '#host',
+    });
+    await wrapper.find('.switch-unit-button').trigger('click');
+    await flushPromises();
+    expect(document.querySelector<HTMLElement>('.v-menu')?.style.zIndex).toBe('3400');
+  });
+
+  it('ignores a dialog elsewhere on the page', async () => {
+    document.body.innerHTML = '<div role="dialog" style="z-index: 2400"></div><div id="host"></div>';
+    wrapper = mount(VNumericTextFieldUnit, {
+      props: { modelValue: 293.15, settings: temperature() },
+      attachTo: '#host',
+    });
+    await wrapper.find('.switch-unit-button').trigger('click');
+    await flushPromises();
+    expect(document.querySelector<HTMLElement>('.v-menu')?.style.zIndex).toBe('9999');
+  });
+
+  it('renders the consumer append slot next to the unit menu', () => {
+    wrapper = mount(VNumericTextFieldUnit, {
+      props: { modelValue: 293.15, settings: temperature() },
+      slots: { append: '<span class="custom-append">i</span>' },
+      attachTo: document.body,
+    });
+    expect(wrapper.find('.custom-append').exists()).toBe(true);
+    expect(wrapper.find('.switch-unit-button').exists()).toBe(true);
+  });
+});
