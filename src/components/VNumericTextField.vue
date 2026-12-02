@@ -2,7 +2,15 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { VTextField } from 'vuetify/components';
 import { useUnitConverter } from '@/plugins/unitConverter/useUnitConverter';
-import { isPartialNumber, normalizePastedText, normalizeTypedText, repairPartialNumber } from '@/utils/numberInput';
+import {
+  isPartialNumber,
+  normalizePastedText,
+  normalizeTypedText,
+  repairPartialNumber,
+  toCanonicalText,
+  toDisplayText,
+} from '@/utils/numberInput';
+import { resolveDecimalSeparator, type DecimalSeparator } from '@/config';
 
 const model = defineModel<number | null>({ default: 0 });
 
@@ -12,6 +20,8 @@ export interface Props {
   maxExpo?: number;
   integer?: boolean;
   hover?: boolean;
+  /** '.' or ','; default from setNumericTextFieldDefaults (decimalSeparator, else locale, else '.') */
+  decimalSeparator?: DecimalSeparator;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -20,7 +30,13 @@ const props = withDefaults(defineProps<Props>(), {
   maxExpo: 5,
   integer: false,
   hover: true,
+  decimalSeparator: undefined,
 });
+
+// display and input use the separator, all checks and parsing work on the canonical text with '.'
+const separator = computed(() => resolveDecimalSeparator(props.decimalSeparator));
+const display = (canonical: string) => toDisplayText(canonical, separator.value);
+const isValidText = (text: string) => isPartialNumber(toCanonicalText(text), props.integer);
 
 const { numberToScientificNotation, round } = useUnitConverter();
 
@@ -32,24 +48,31 @@ let inputOnFocus: string | null = null;
 const textfield = ref<VTextField | null>(null);
 const isValid = computed(() => textfield.value?.isValid);
 
+// significant digits of the full (unrounded) display: a value converted from another unit carries float noise in
+// the last of its ~16 digits (6.85000000000002); 12 digits hide it and are more than any input needs
+const FULL_DISPLAY_DIGITS = 12;
+
 const numberToString = (x: number | null, round: boolean = true): string => {
   if (x == null || isNaN(x)) return '';
   let precision: number | undefined = undefined;
   if (isValid.value == false || mouseOver.value == true) precision = undefined;
   else precision = props.integer ? 0 : round ? props.precision : undefined;
+  if (precision == undefined && Number.isFinite(x)) x = Number(x.toPrecision(FULL_DISPLAY_DIGITS));
 
   // integer: always decimal notation, the scientific one has a decimal point (4.2e7) that integer input rejects
-  return numberToScientificNotation({
-    value: x,
-    minExpo: props.integer ? undefined : props.minExpo,
-    maxExpo: props.integer ? undefined : props.maxExpo,
-    precision,
-  });
+  return display(
+    numberToScientificNotation({
+      value: x,
+      minExpo: props.integer ? undefined : props.minExpo,
+      maxExpo: props.integer ? undefined : props.maxExpo,
+      precision,
+    }),
+  );
 };
 
 const input = ref<string>(numberToString(model.value));
 // last text that was a (partial) number, the fallback watcher returns to it
-let lastValidInput = isPartialNumber(input.value, props.integer) ? input.value : '';
+let lastValidInput = isValidText(input.value) ? input.value : '';
 
 const inputElement = (): HTMLInputElement | null =>
   (textfield.value?.$el as HTMLElement | undefined)?.querySelector('input') ?? null;
@@ -66,36 +89,38 @@ const setInput = (text: string, caret: number) => {
   });
 };
 
-// inserts text at the selection, if the result can still become a number
+// inserts display text at the selection, if the result can still become a number
 const insertText = (element: HTMLInputElement, text: string) => {
   const start = element.selectionStart ?? element.value.length;
   const end = element.selectionEnd ?? start;
   const candidate = element.value.slice(0, start) + text + element.value.slice(end);
-  if (isPartialNumber(candidate, props.integer)) setInput(candidate, start + text.length);
+  if (isValidText(candidate)) setInput(candidate, start + text.length);
 };
 
-// typed text: rejected if the input could no longer become a number, ',' becomes '.'. Native insertion (and the
-// browser's undo history) is kept whenever the text needs no change.
+// typed text: rejected if the input could no longer become a number; '.' and ',' both become the configured decimal
+// separator. Native insertion (and the browser's undo history) is kept whenever the text needs no change.
 const onBeforeInput = (event: Event) => {
   const inputEvent = event as InputEvent;
   if (!inputEvent.cancelable || inputEvent.data == null) return; // deletions, composition: checked by the watcher
   if (inputEvent.inputType == 'insertFromPaste') return; // handled by onPaste
   const element = inputEvent.target as HTMLInputElement;
-  const text = inputEvent.inputType == 'insertFromDrop' ? normalizePastedText(inputEvent.data) : normalizeTypedText(inputEvent.data);
+  const canonical =
+    inputEvent.inputType == 'insertFromDrop' ? normalizePastedText(inputEvent.data) : normalizeTypedText(inputEvent.data);
+  const text = display(canonical);
   const start = element.selectionStart ?? element.value.length;
   const end = element.selectionEnd ?? start;
   const candidate = element.value.slice(0, start) + text + element.value.slice(end);
-  if (text == inputEvent.data && isPartialNumber(candidate, props.integer)) return;
+  if (text == inputEvent.data && isValidText(candidate)) return;
   inputEvent.preventDefault();
   insertText(element, text);
 };
 
-// pasted text: thousands separators and decimal comma are normalised ('1.234,5' -> '1234.5')
+// pasted text: thousands separators and decimal separator are normalised ('1.234,5' -> 1234.5)
 const onPaste = (event: ClipboardEvent) => {
   const pasted = event.clipboardData?.getData('text/plain');
   if (pasted == undefined) return;
   event.preventDefault();
-  insertText(event.target as HTMLInputElement, normalizePastedText(pasted));
+  insertText(event.target as HTMLInputElement, display(normalizePastedText(pasted)));
 };
 
 // fallback for edits that bypass beforeinput (Android composition, autofill, deletions): an invalid text is repaired
@@ -106,29 +131,31 @@ watch(input, (text) => {
     input.value = ''; // clearable sets null
     return;
   }
-  if (isPartialNumber(text, props.integer)) {
+  if (isValidText(text)) {
     lastValidInput = text;
     return;
   }
   if (!focused.value) return;
   const caret = inputElement()?.selectionStart ?? text.length;
-  const repaired = repairPartialNumber(text, caret, props.integer);
-  if (repaired) setInput(repaired.text, repaired.caret);
+  const repaired = repairPartialNumber(toCanonicalText(text), caret, props.integer);
+  if (repaired) setInput(display(repaired.text), repaired.caret);
   else setInput(lastValidInput, Math.max(0, caret - (text.length - lastValidInput.length)));
 });
 
 const prepareAndParseInput = () => {
-  if (input.value.length == 0) return NaN;
-  const sign = /^[+-]/.test(input.value) ? input.value[0] : '';
-  let rest = input.value.slice(sign.length);
+  let text = toCanonicalText(input.value);
+  if (text.length == 0) return NaN;
+  const sign = /^[+-]/.test(text) ? text[0] : '';
+  let rest = text.slice(sign.length);
   if (rest == '' || rest == '.') {
-    // solely a sign or a decimal point
-    input.value = '0';
+    // solely a sign or a decimal separator
+    text = '0';
   } else {
     if (/^e/i.test(rest)) rest = '1' + rest; // no number before e
-    input.value = (sign == '-' ? '-' : '') + rest;
+    text = (sign == '-' ? '-' : '') + rest;
   }
-  const parsedValue = round(parseFloat(input.value));
+  input.value = display(text);
+  const parsedValue = round(parseFloat(text));
   return props.integer ? Math.round(parsedValue) : parsedValue;
 };
 
@@ -193,6 +220,12 @@ const validate = () => {
   return textfield.value?.isValid;
 };
 
+// a changed separator (e.g. language switch) is shown at once
+watch(separator, () => {
+  input.value = numberToString(model.value, !focused.value);
+  if (focused.value) inputOnFocus = input.value;
+});
+
 watch(
   () => model.value,
   (newValue: number | null) => {
@@ -207,6 +240,7 @@ watch(
 );
 
 defineExpose({
+  isValid,
   validate,
   input,
   focused,

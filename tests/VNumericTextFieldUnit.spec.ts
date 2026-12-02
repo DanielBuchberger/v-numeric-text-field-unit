@@ -181,3 +181,54 @@ describe('VNumericTextFieldUnit precision and styling', () => {
     expect((w.find('.switch-unit-button').element as HTMLElement).style.pointerEvents).toBe('auto');
   });
 });
+
+describe('VNumericTextFieldUnit shows typed values again exactly', () => {
+  // [type, base unit, shown unit, typed text]: the worst cases of a survey over all unit pairs
+  const cases: [QuantityType, string, string, string][] = [
+    ['temperature', 'K', '°C', '6.85'],
+    ['temperature', '°C', 'K', '-99.969'],
+    ['temperature', '°C', '°F', '-100'],
+    ['temperature', 'K', '°F', '-1'],
+    ['temperature', '°F', '°C', '2.46913578024'],
+    ['areaSpecificMassflow', 'kg/(m²*s)', 't/(m²*d)', '9.889'],
+    ['areaSpecificMassflow', 'kg/(m²*s)', 'kg/(m²*h)', '-998'],
+    ['energy', 'J', 'kcal', '-88.1'],
+    ['massflow', 'kg/s', 't/h', '12.345'],
+    ['ratio', '', '%', '0.1'],
+    ['pressure', 'Pa', 'mmWS', '123.4'],
+  ];
+  it.each(cases)('%s: base %s, shown %s, typed %s', async (type, base, shown, text) => {
+    const settings = {
+      type,
+      baseUnit: base,
+      currentUnit: { unit: shown, precision: 1 },
+      units: [{ unit: shown, precision: 1 }, { unit: base, precision: 1 }],
+    } as unknown as Settings;
+    const w = mountField({
+      modelValue: 0,
+      settings,
+      'onUpdate:modelValue': (value: number) => w.setProps({ modelValue: value }),
+    });
+    inputEl(w).focus();
+    await flushPromises();
+    await w.find('input').setValue(text);
+    inputEl(w).blur();
+    await flushPromises();
+    inputEl(w).focus();
+    await flushPromises();
+    expect(inputEl(w).value).toBe(text);
+  });
+
+  it('shows a converted value without noise after a unit switch', async () => {
+    const settings = reactive(temperature());
+    const w = mountField({ modelValue: 280, settings });
+    await pickUnit(w, '°F');
+    inputEl(w).focus();
+    await flushPromises();
+    expect(inputEl(w).value).toBe('44.33');
+    await pickUnit(w, '°C');
+    inputEl(w).focus();
+    await flushPromises();
+    expect(inputEl(w).value).toBe('6.85');
+  });
+});

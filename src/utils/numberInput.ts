@@ -1,5 +1,20 @@
 // Text handling of the numeric input: which (partial) texts are allowed while typing, normalisation of typed and
 // pasted text, and the repair of texts that became invalid by an edit.
+//
+// All checks work on the canonical text with '.' as decimal separator. The field shows the display text with the
+// configured separator; both have the same length, so caret positions carry over.
+
+import type { DecimalSeparator } from '@/config';
+
+/** display text -> canonical text ('.' as decimal separator) */
+export const toCanonicalText = (text: string): string => text.replace(/,/g, '.');
+
+/** canonical text -> display text with the given decimal separator */
+export const toDisplayText = (text: string, separator: DecimalSeparator): string =>
+  separator == ',' ? text.replace(/\./g, ',') : text;
+
+/** parses a display text with '.' or ',' as decimal separator, e.g. for validation rules */
+export const parseNumberText = (text: string): number => parseFloat(toCanonicalText(text));
 
 const PARTIAL_NUMBER = /^[+-]?\d*(\.\d*)?(e[+-]?\d*)?$/i;
 const PARTIAL_INTEGER = /^[+-]?\d*(e\+?\d*)?$/i;
