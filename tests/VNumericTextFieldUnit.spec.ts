@@ -162,3 +162,22 @@ describe('VNumericTextFieldUnit unit menu', () => {
     expect(wrapper.find('.switch-unit-button').exists()).toBe(true);
   });
 });
+
+describe('VNumericTextFieldUnit precision and styling', () => {
+  it('uses the precision prop of the field when the unit has none', () => {
+    const settings: Settings = { type: 'length', baseUnit: 'm', units: [{ unit: 'm' }] };
+    const w = mountField({ modelValue: 1.23456, settings, precision: 4 });
+    expect(inputEl(w).value).toBe('1.2346');
+  });
+
+  it('prefers the precision of the unit', () => {
+    const settings: Settings = { type: 'length', baseUnit: 'm', units: [{ unit: 'm', precision: 1 }] };
+    const w = mountField({ modelValue: 1.23456, settings, precision: 4 });
+    expect(inputEl(w).value).toBe('1.2');
+  });
+
+  it('styles the unit button inline, without a CSS file', () => {
+    const w = mountField({ modelValue: 293.15, settings: temperature() });
+    expect((w.find('.switch-unit-button').element as HTMLElement).style.pointerEvents).toBe('auto');
+  });
+});
