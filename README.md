@@ -117,14 +117,51 @@ const value = ref(0)
 ## Input
 
 - Only text that is a number or can still become one is accepted while typing (`-`, `1.`, `1e-` are fine,
-  `1.2.3` or letters are not). A typed `,` becomes `.`.
+  `1.2.3` or letters are not). A typed `.` or `,` becomes the decimal separator of the field.
 - Pasted text is normalised: spaces and apostrophes as thousands separators are removed, with `.` and `,` the
-  last one is the decimal separator (`1.234,5` and `1,234.5` become `1234.5`).
+  last one is the decimal separator (`1.234,5` and `1,234.5` become 1234.5).
 - The model is updated when the field loses the focus or on <kbd>Enter</kbd>. <kbd>Escape</kbd> discards the edit.
 - Outside the exponent range `minExpo`…`maxExpo` (default -3…5) values are shown in scientific notation (`1.5e-6`).
   The focused field shows the full value, the unfocused one the value rounded to `precision`.
 - `integer` accepts neither a decimal point nor a negative exponent.
 - <kbd>Alt</kbd>+<kbd>↓</kbd> in `VNumericTextFieldUnit` opens the unit menu.
+
+### Languages: decimal separator and texts
+
+Display and input use `.` (default) or `,` as decimal separator; the model is always a number. The defaults apply
+to all fields and are reactive, so a language switch updates every field at once (a field that shows a validation
+error shows it again in the new language):
+
+```typescript
+import { setNumericTextFieldDefaults } from '@enrag/v-numeric-text-field-unit'
+
+// on every language switch, e.g. with vue-i18n
+setNumericTextFieldDefaults({
+  locale: 'de-AT', // decimal separator from Intl.NumberFormat: ','
+  messages: {
+    min: (limit, unit) => `Eingabe unter dem Minimum von ${limit} ${unit}`,
+    max: (limit, unit) => `Eingabe über dem Maximum von ${limit} ${unit}`,
+    changeUnit: 'Einheit wechseln (Alt+Pfeil nach unten)',
+  },
+})
+```
+
+- Decimal separator of a field: prop `decimal-separator`, else `decimalSeparator` of the defaults, else the one of
+  `locale`, else `.`.
+- `messages` are merged: texts that are not set keep their (English) default. The limit comes formatted with the
+  decimal separator of the field. `VNumericTextFieldUnit` also takes `messages` as prop for a single field.
+
+```vue
+<VNumericTextFieldUnit v-model="value" :settings="settings" decimal-separator="," />
+```
+
+Own validation `rules` get the text of the field; read it with `parseNumberText`, which accepts both separators:
+
+```typescript
+import { parseNumberText } from '@enrag/v-numeric-text-field-unit'
+
+const positive = (text: string) => parseNumberText(text) > 0 || 'Must be positive'
+```
 
 ## Quantities and Units
 
@@ -187,8 +224,12 @@ getUnits('massflow') // ['kg/s', 'kg/h', 't/h', 'kg/min', 't/d']
 getSIUnit('energyFlow') // 'W'
 ```
 
-Results are rounded to 15 significant digits, so they carry no floating point noise (300.1 K is 26.95 °C, not
-26.950000000000045 °C).
+Conversions keep the full floating point precision; fractional factors (t/h, °F) are applied as numerator and
+denominator, so a conversion and its way back give the typed value exactly at 15 digits. A zero point shift
+(temperatures) is rounded to the precision of its operands: 300.1 K is 26.95 °C, not 26.950000000000045 °C.
+
+The field shows a typed value again as typed, and the full (focused) display of converted values has 12 significant
+digits, so no float noise like 6.85000000000002 appears.
 
 ## Features
 

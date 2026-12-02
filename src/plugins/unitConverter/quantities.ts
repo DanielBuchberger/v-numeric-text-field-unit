@@ -1,14 +1,22 @@
 /**
  * Units of every quantity as factors to the SI unit of the quantity: value in SI = value * factor.
  * Units with a zero point other than the SI unit (absolute temperatures) give { factor, offset }:
- * value in SI = (value + offset) * factor.
+ * value in SI = (value + offset) * factor / divisor.
+ *
+ * Factors that are fractions are given as per(numerator, denominator), e.g. per(1e3, HOUR) for t/h: multiplying and
+ * dividing by exact numbers rounds once per operation, a precomputed 0.2777... or 5/9 would add its own error.
+ * Factors below 1 that are the inverse of an integer (1e-3, 1e-6) are divided by that integer automatically.
  *
  * Adding a unit is one line here; the round trip test covers it automatically.
  */
 export interface UnitDefinition {
   factor: number;
+  divisor?: number;
   offset?: number;
 }
+
+/** factor as fraction: value in SI = value * factor / divisor */
+const per = (factor: number, divisor: number): UnitDefinition => ({ factor, divisor });
 
 export interface QuantityDefinition {
   si: string;
@@ -28,7 +36,7 @@ export const QUANTITIES = {
   areaSpecificMassflow: {
     // grate load of pelletizing / sintering machines
     si: 'kg/(m²*s)',
-    units: { 'kg/(m²*s)': 1, 'kg/(m²*h)': 1 / HOUR, 't/(m²*h)': 1e3 / HOUR, 't/(m²*d)': 1e3 / DAY },
+    units: { 'kg/(m²*s)': 1, 'kg/(m²*h)': per(1, HOUR), 't/(m²*h)': per(1e3, HOUR), 't/(m²*d)': per(1e3, DAY) },
   },
   density: {
     si: 'kg/m³',
@@ -44,7 +52,7 @@ export const QUANTITIES = {
   },
   energyFlow: {
     si: 'W',
-    units: { W: 1, kW: 1e3, MW: 1e6, 'J/s': 1, 'MJ/h': 1e6 / HOUR, 'MJ/min': 1e6 / 60 },
+    units: { W: 1, kW: 1e3, MW: 1e6, 'J/s': 1, 'MJ/h': per(1e6, HOUR), 'MJ/min': per(1e6, 60) },
   },
   force: {
     si: 'N',
@@ -72,7 +80,7 @@ export const QUANTITIES = {
   },
   massflow: {
     si: 'kg/s',
-    units: { 'kg/s': 1, 'kg/h': 1 / HOUR, 't/h': 1e3 / HOUR, 'kg/min': 1 / 60, 't/d': 1e3 / DAY },
+    units: { 'kg/s': 1, 'kg/h': per(1, HOUR), 't/h': per(1e3, HOUR), 'kg/min': per(1, 60), 't/d': per(1e3, DAY) },
   },
   molarEnergy: {
     si: 'J/mol',
@@ -84,7 +92,7 @@ export const QUANTITIES = {
   },
   molarFlow: {
     si: 'mol/s',
-    units: { 'mol/s': 1, 'kmol/s': 1e3, 'mol/h': 1 / HOUR, 'kmol/h': 1e3 / HOUR },
+    units: { 'mol/s': 1, 'kmol/s': 1e3, 'mol/h': per(1, HOUR), 'kmol/h': per(1e3, HOUR) },
   },
   molarMass: {
     si: 'kg/mol',
@@ -100,11 +108,11 @@ export const QUANTITIES = {
   },
   ratio: {
     si: '',
-    units: { '': 1, '%': 1e-2, '‰': 1e-3, ppm: 1e-6, 'h/a': 1 / 8760, '%vol': 1e-2, '%mol': 1e-2, '%mass': 1e-2 },
+    units: { '': 1, '%': 1e-2, '‰': 1e-3, ppm: 1e-6, 'h/a': per(1, 8760), '%vol': 1e-2, '%mol': 1e-2, '%mass': 1e-2 },
   },
   rotationalSpeed: {
     si: 'Hz',
-    units: { Hz: 1, rpm: 1 / 60, '1/s': 1, '1/min': 1 / 60 },
+    units: { Hz: 1, rpm: per(1, 60), '1/s': 1, '1/min': per(1, 60) },
   },
   specificEnergy: {
     si: 'J/kg',
@@ -140,7 +148,7 @@ export const QUANTITIES = {
   },
   standardVolumeflow: {
     si: 'Nm³/s',
-    units: { 'Nm³/h': 1 / HOUR, 'Nm³/s': 1 },
+    units: { 'Nm³/h': per(1, HOUR), 'Nm³/s': 1 },
   },
   swellIndex: {
     si: 'm³/kg',
@@ -148,12 +156,12 @@ export const QUANTITIES = {
   },
   temperature: {
     si: 'K',
-    units: { '°C': { factor: 1, offset: 273.15 }, K: 1, '°F': { factor: 5 / 9, offset: 459.67 } },
+    units: { '°C': { factor: 1, offset: 273.15 }, K: 1, '°F': { factor: 5, divisor: 9, offset: 459.67 } },
   },
   temperatureDifference: {
     // no zero point offset: a difference of 10 °C is 10 K
     si: 'K',
-    units: { K: 1, '°C': 1, '°F': 5 / 9 },
+    units: { K: 1, '°C': 1, '°F': per(5, 9) },
   },
   thermalConductivity: {
     si: 'W/(m*K)',
@@ -178,7 +186,7 @@ export const QUANTITIES = {
   },
   velocity: {
     si: 'm/s',
-    units: { 'm/s': 1, 'm/min': 1 / 60, 'km/h': 1e3 / HOUR },
+    units: { 'm/s': 1, 'm/min': per(1, 60), 'km/h': per(1e3, HOUR) },
   },
   volume: {
     si: 'm³',
@@ -187,7 +195,7 @@ export const QUANTITIES = {
   volumeflow: {
     // Nm³ units are deprecated here (a standard volume is no operating volume): use standardVolumeflow
     si: 'm³/s',
-    units: { 'm³/h': 1 / HOUR, 'm³/s': 1, 'Nm³/h': 1 / HOUR, 'Nm³/s': 1 },
+    units: { 'm³/h': per(1, HOUR), 'm³/s': 1, 'Nm³/h': per(1, HOUR), 'Nm³/s': 1 },
   },
   volumetricEnergy: {
     si: 'J/Nm³',

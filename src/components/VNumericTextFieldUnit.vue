@@ -16,6 +16,8 @@ import type { QuantityType, Unit } from '@/plugins/unitConverter/types';
 import VNumericTextField from './VNumericTextField.vue';
 import type { Props as PropsNumeric } from './VNumericTextField.vue';
 import { useUnitConverter } from '@/plugins/unitConverter/useUnitConverter';
+import { numericTextFieldDefaults, resolveDecimalSeparator, type NumericTextFieldMessages } from '@/config';
+import { parseNumberText, toDisplayText } from '@/utils/numberInput';
 
 defineOptions({
   inheritAttrs: false,
@@ -29,6 +31,8 @@ const settings = defineModel<NumericTextFieldUnitSettings<QuantityType>>(
 
 export interface Props extends PropsNumeric {
   hideUnit?: boolean;
+  /** texts of this field, override the defaults from setNumericTextFieldDefaults */
+  messages?: Partial<NumericTextFieldMessages>;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -36,7 +40,13 @@ const props = withDefaults(defineProps<Props>(), {
   maxExpo: 5,
   hover: true,
   hideUnit: false,
+  decimalSeparator: undefined,
 });
+
+const separator = computed(() => resolveDecimalSeparator(props.decimalSeparator));
+const messages = computed(() => ({ ...numericTextFieldDefaults.messages, ...props.messages }));
+// a limit in a validation message, with the decimal separator of the field
+const formatLimit = (value: number) => toDisplayText(String(value).replace('e+', 'e'), separator.value);
 
 const { convert, getSIUnit, round } = useUnitConverter();
 
@@ -91,21 +101,21 @@ const convertLimit = (limit: number) =>
 
 const minRule = (v: string) => {
   if (settings.value.min == undefined) return true;
-  const float = parseFloat(v);
+  const float = parseNumberText(v);
   const minConverted = convertLimit(settings.value.min);
   return (
     float >= minConverted ||
-    `Input below minimum value of ${minConverted} ${currentUnitSettings.value.unit}`
+    messages.value.min(formatLimit(minConverted), currentUnitSettings.value.unit)
   );
 };
 
 const maxRule = (v: string) => {
   if (settings.value.max == undefined) return true;
-  const float = parseFloat(v);
+  const float = parseNumberText(v);
   const maxConverted = convertLimit(settings.value.max);
   return (
     float <= maxConverted ||
-    `Input above maximum value of ${maxConverted} ${currentUnitSettings.value.unit}`
+    messages.value.max(formatLimit(maxConverted), currentUnitSettings.value.unit)
   );
 };
 
@@ -117,9 +127,15 @@ const rules = computed(() => {
   return rules;
 });
 
+// the number typed in the current unit and the model value it gave: while model and unit are unchanged, the field
+// shows the typed number again instead of converting the model back (that could differ in the last digits,
+// e.g. -100 °F -> °C -> -99.9999999999994 °F)
+let typed: { display: number; model: number; unit: string } | null = null;
+
 const input = computed({
   get() {
     if (isNaN(model.value) || model.value == null) return NaN;
+    if (typed && typed.model === model.value && typed.unit === currentUnit.value) return typed.display;
     return convert(
       model.value,
       settings.value.type,
@@ -128,12 +144,14 @@ const input = computed({
     );
   },
   set(newValue: number) {
-    model.value = convert(
+    const modelValue = convert(
       newValue,
       settings.value.type,
       currentUnit.value,
       baseUnit.value,
     );
+    typed = { display: newValue, model: modelValue, unit: currentUnit.value };
+    model.value = modelValue;
   },
 });
 
@@ -201,6 +219,11 @@ const onKeydown = (event: KeyboardEvent) => {
   });
 };
 
+// language switch (texts, decimal separator): a field that shows an error shows it again in the new language
+watch([messages, separator], () => {
+  if (numerictextfield.value?.isValid === false) nextTick(validate);
+});
+
 defineExpose({ numerictextfield });
 </script>
 
@@ -213,6 +236,7 @@ defineExpose({ numerictextfield });
     :label="settings.label"
     :max-expo="props.maxExpo"
     :min-expo="props.minExpo"
+    :decimal-separator="props.decimalSeparator"
     :precision="currentPrecision"
     :rules="rules"
     :suffix="props.hideUnit ? undefined : currentUnit"
@@ -236,7 +260,7 @@ defineExpose({ numerictextfield });
         <template #activator="{ props }">
           <v-icon
             v-bind="props"
-            aria-label="Change unit (Alt+ArrowDown)"
+            :aria-label="messages.changeUnit"
             class="switch-unit-button"
             role="button"
             style="pointer-events: auto"
