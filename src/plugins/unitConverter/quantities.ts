@@ -99,8 +99,8 @@ export const QUANTITIES = {
     units: { 'kg/mol': 1, 'g/mol': 1e-3, 'kg/kmol': 1e-3 },
   },
   molarVolume: {
-    si: 'Nm³/mol',
-    units: { 'Nm³/mol': 1, 'm³/mol': 1, 'Nm³/kmol': 1e-3, 'm³/kmol': 1e-3 },
+    si: 'm³/mol',
+    units: { 'm³/mol': 1, 'm³/kmol': 1e-3 },
   },
   pressure: {
     si: 'Pa',
@@ -145,6 +145,11 @@ export const QUANTITIES = {
   standardDensity: {
     si: 'kg/Nm³',
     units: { 'kg/Nm³': 1, 'g/Nm³': 1e-3, 'g/Ncm³': 1e3, 'mg/Nm³': 1e-6 },
+  },
+  standardMolarVolume: {
+    // molar volume at standard conditions
+    si: 'Nm³/mol',
+    units: { 'Nm³/mol': 1, 'Nm³/kmol': 1e-3 },
   },
   standardVolumeflow: {
     si: 'Nm³/s',
@@ -193,9 +198,9 @@ export const QUANTITIES = {
     units: { 'm³': 1, 'dm³': 1e-3, l: 1e-3, 'cm³': 1e-6, ml: 1e-6 },
   },
   volumeflow: {
-    // Nm³ units are deprecated here (a standard volume is no operating volume): use standardVolumeflow
+    // operating volume; a standard volume (Nm³) is the quantity standardVolumeflow
     si: 'm³/s',
-    units: { 'm³/h': per(1, HOUR), 'm³/s': 1, 'Nm³/h': per(1, HOUR), 'Nm³/s': 1 },
+    units: { 'm³/h': per(1, HOUR), 'm³/s': 1 },
   },
   volumetricEnergy: {
     si: 'J/Nm³',

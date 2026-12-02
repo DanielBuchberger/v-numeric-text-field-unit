@@ -173,16 +173,14 @@ const prepareAndParseInput = () => {
   return props.integer ? Math.round(parsedValue) : parsedValue;
 };
 
-// parses the text into the model; nothing happens if the text is unchanged since focus (parsing it again could change
-// the model). Returns the parsed value, undefined if nothing changed.
-const commit = (): number | undefined => {
+// parses the text into the model, an empty field gives null; nothing happens if the text is unchanged since focus
+// (parsing it again could change the model). Returns the new model value, undefined if nothing changed.
+const commit = (): number | null | undefined => {
   if (inputOnFocus != null && input.value === inputOnFocus) return undefined;
   const parsedValue = prepareAndParseInput();
-  if (isNaN(parsedValue)) {
-    console.error(`could not parse number: ${input.value}`);
-  }
-  model.value = parsedValue;
-  return parsedValue;
+  const value = isNaN(parsedValue) ? null : parsedValue;
+  model.value = value;
+  return value;
 };
 
 const onEnter = () => {
@@ -211,9 +209,9 @@ const onFocusChange = (newValue: boolean) => {
     input.value = numberToString(model.value, false);
     inputOnFocus = input.value;
   } else {
-    const parsedValue = commit();
+    const committed = commit();
     inputOnFocus = null;
-    input.value = numberToString(parsedValue ?? model.value);
+    input.value = numberToString(committed === undefined ? model.value : committed);
   }
 };
 

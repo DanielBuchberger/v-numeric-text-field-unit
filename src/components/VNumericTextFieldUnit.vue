@@ -23,7 +23,7 @@ defineOptions({
   inheritAttrs: false,
 });
 
-const model = defineModel<number>({ default: 0 });
+const model = defineModel<number | null>({ default: 0 });
 const settings = defineModel<NumericTextFieldUnitSettings<QuantityType>>(
   'settings',
   { required: true },
@@ -61,9 +61,9 @@ const currentUnit = computed(() => currentUnitSettings.value.unit);
 const currentPrecision = computed(() => currentUnitSettings.value.precision ?? props.precision);
 
 const changeUnit = (unit: UnitSettings<QuantityType>) => {
-  // mutates the bound settings object on purpose: consumers (P146) read currentUnit from their own object after a
-  // unit switch, also with a one-way :settings binding. Bind a copy of a preset, not the shared preset itself.
-  settings.value.currentUnit = unit;
+  // a new settings object, the bound one is never mutated (the presets are shared objects): with v-model:settings
+  // the parent receives it, with a one-way :settings binding the field keeps it until the parent passes new settings
+  settings.value = { ...settings.value, currentUnit: unit };
 };
 
 const validate = () => {
@@ -133,9 +133,9 @@ const rules = computed(() => {
 // e.g. -100 °F -> °C -> -99.9999999999994 °F)
 let typed: { display: number; model: number; unit: string } | null = null;
 
-const input = computed({
+const input = computed<number | null>({
   get() {
-    if (isNaN(model.value) || model.value == null) return NaN;
+    if (model.value == null || isNaN(model.value)) return null;
     if (typed && typed.model === model.value && typed.unit === currentUnit.value) return typed.display;
     return convert(
       model.value,
@@ -144,7 +144,12 @@ const input = computed({
       currentUnit.value,
     );
   },
-  set(newValue: number) {
+  set(newValue: number | null) {
+    if (newValue == null) {
+      typed = null;
+      model.value = null; // empty field
+      return;
+    }
     const modelValue = convert(
       newValue,
       settings.value.type,

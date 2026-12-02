@@ -8,6 +8,21 @@ Vue 3 component for numeric text fields with unit conversion.
 npm install @enrag/v-numeric-text-field-unit
 ```
 
+## Upgrading from 4.x to 5.0.0
+
+1. **Unit switch: the bound settings object is no longer mutated.** The field emits a new settings object
+   (`update:settings`). Where the parent reads `settings.currentUnit` (to show the unit elsewhere, to switch a
+   block, to convert), bind it two-way: `v-model:settings="settings"` instead of `:settings="settings"`. With a
+   one-way binding the field still switches, the parent's object keeps its unit. Components that pass settings on
+   need `v-model:settings` down the whole chain (a `computed` in between needs a setter).
+2. **An empty field gives `null` instead of `NaN`** (both components; the model type of `VNumericTextFieldUnit` is
+   `number | null`). Check code that tests `isNaN(value)`: `isNaN(null)` is `false`, and `null` counts as 0 in
+   arithmetic. Saved values do not change, `JSON.stringify(NaN)` has always been `null`.
+3. **Standard volumes are their own quantities.** `volumeflow` has only m³ units, `molarVolume` only m³/mol and
+   m³/kmol. Use `standardVolumeflow` (Nm³/h, Nm³/s) and `standardMolarVolume` (Nm³/mol, Nm³/kmol); also in
+   `convert(value, 'standardVolumeflow', 'Nm³/s', …)`. The SI units are the same as before (Nm³/s, Nm³/mol),
+   stored values stay valid. `settingsNormVolumeFlow` is now the same as `settingsStandardVolumeFlow`.
+
 ## Usage
 
 ### Basic Example with Temperature Units
@@ -18,7 +33,7 @@ import { ref } from 'vue'
 import { VNumericTextFieldUnit, settingsTemperature } from '@enrag/v-numeric-text-field-unit'
 
 const temperature = ref(273.15 + 20)
-const temperatureSettings = ref(structuredClone(settingsTemperature)) // copy, see "Available Preset Settings"
+const temperatureSettings = ref(settingsTemperature) // a unit switch emits a new object, the preset stays unchanged
 </script>
 
 <template>
@@ -92,12 +107,10 @@ import {
 } from '@enrag/v-numeric-text-field-unit'
 ```
 
-`settingsNormVolumeFlow` (Nm³ units in the quantity `volumeflow`) is deprecated: a standard volume is no
-operating volume, use `settingsStandardVolumeFlow` (quantity `standardVolumeflow`).
+`settingsNormVolumeFlow` is a deprecated alias of `settingsStandardVolumeFlow` (quantity `standardVolumeflow`).
 
-Switching the unit in the field writes the chosen unit into `currentUnit` of the bound settings object, so the
-parent can read it. The presets are shared objects: bind a copy (`structuredClone(settingsTemperature)` or
-`{ ...settingsTemperature }`), otherwise a unit switch in one field switches every field bound to the same preset.
+Switching the unit in the field emits a new settings object, the bound object is never mutated, so presets can be
+bound directly. To read the chosen unit in the parent, bind `v-model:settings`.
 
 ### Using VNumericTextField (Without Units)
 
@@ -194,7 +207,7 @@ the quantity, `baseUnit` (default: the SI unit) is the unit of the model value.
 | molarEntropy | `J/molK` | `J/molK`, `J/kmolK`, `kJ/molK`, `kJ/kmolK` |
 | molarFlow | `mol/s` | `mol/s`, `kmol/s`, `mol/h`, `kmol/h` |
 | molarMass | `kg/mol` | `kg/mol`, `g/mol`, `kg/kmol` |
-| molarVolume | `Nm³/mol` | `Nm³/mol`, `m³/mol`, `Nm³/kmol`, `m³/kmol` |
+| molarVolume | `m³/mol` | `m³/mol`, `m³/kmol` |
 | pressure | `Pa` | `Pa`, `kPa`, `MPa`, `bar`, `mbar`, `atm`, `hPa`, `mmWS`, `mmH₂O` |
 | ratio | `''` | `''`, `%`, `‰`, `ppm`, `h/a`, `%vol`, `%mol`, `%mass` |
 | rotationalSpeed | `Hz` | `Hz`, `rpm`, `1/s`, `1/min` |
@@ -203,6 +216,7 @@ the quantity, `baseUnit` (default: the SI unit) is the unit of the model value.
 | specificStandardVolume | `Nm³/kg` | `Nm³/kg`, `Nm³/t` |
 | specificSurface | `m²/kg` | `m²/kg`, `cm²/g`, `m²/g` |
 | standardDensity | `kg/Nm³` | `kg/Nm³`, `g/Nm³`, `g/Ncm³`, `mg/Nm³` |
+| standardMolarVolume | `Nm³/mol` | `Nm³/mol`, `Nm³/kmol` |
 | standardVolumeflow | `Nm³/s` | `Nm³/h`, `Nm³/s` |
 | swellIndex | `m³/kg` | `m³/kg`, `ml/2g` |
 | temperature | `K` | `°C`, `K`, `°F` |
@@ -212,11 +226,12 @@ the quantity, `baseUnit` (default: the SI unit) is the unit of the model value.
 | unitless | `''` | `''` |
 | velocity | `m/s` | `m/s`, `m/min`, `km/h` |
 | volume | `m³` | `m³`, `dm³`, `l`, `cm³`, `ml` |
-| volumeflow | `m³/s` | `m³/h`, `m³/s`, `Nm³/h`, `Nm³/s` |
+| volumeflow | `m³/s` | `m³/h`, `m³/s` |
 | volumetricEnergy | `J/Nm³` | `J/Nm³`, `kJ/Nm³`, `MJ/Nm³`, `kWh/Nm³`, `MWh/Nm³`, `kcal/Nm³` |
 
 The calorie is the thermochemical one (1 kcal = 4.184 kJ). `temperatureDifference` converts without the zero point
-offset (a difference of 10 °C is 10 K). The Nm³ units of `volumeflow` are deprecated, use `standardVolumeflow`.
+offset (a difference of 10 °C is 10 K). Standard volumes (Nm³) are the quantities `standardVolumeflow` and
+`standardMolarVolume`, the operating volumes `volumeflow` and `molarVolume` have only m³ units.
 
 ### Converter API
 
@@ -242,7 +257,7 @@ digits, so no float noise like 6.85000000000002 appears.
 
 - 📊 Numeric input with validation, paste normalisation and scientific notation
 - 🔄 Automatic unit conversion
-- 📏 37 quantities, from temperature and pressure to grate load and Blaine fineness
+- 📏 38 quantities, from temperature and pressure to grate load and Blaine fineness
 - ✨ Full TypeScript support
 - 🎨 Vuetify 4 integration
 
