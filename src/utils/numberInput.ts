@@ -13,8 +13,8 @@ export const toCanonicalText = (text: string): string => text.replace(/,/g, '.')
 export const toDisplayText = (text: string, separator: DecimalSeparator): string =>
   separator == ',' ? text.replace(/\./g, ',') : text;
 
-/** parses a display text with '.' or ',' as decimal separator, e.g. for validation rules */
-export const parseNumberText = (text: string): number => parseFloat(toCanonicalText(text));
+/** parses a display text with '.' or ',' as decimal separator and optional digit grouping, e.g. for validation rules */
+export const parseNumberText = (text: string): number => parseFloat(toCanonicalText(text.replace(GROUP_CHARACTERS, '')));
 
 const PARTIAL_NUMBER = /^[+-]?\d*(\.\d*)?(e[+-]?\d*)?$/i;
 const PARTIAL_INTEGER = /^[+-]?\d*(e\+?\d*)?$/i;
@@ -26,28 +26,48 @@ export const isPartialNumber = (text: string, integer = false): boolean =>
 /** typed text: decimal comma and typographic minus */
 export const normalizeTypedText = (text: string): string => text.replace(/,/g, '.').replace(/−/g, '-');
 
+// spaces (also no-break and narrow no-break) and apostrophes: thousands separators, never decimal separators
+const GROUP_CHARACTERS = /[\s\u00a0\u202f'’]/g;
+
 /**
- * pasted text: also spaces and apostrophes as thousands separators; with '.' and ',' the last of them is the decimal
- * separator ('1.234,5' and '1,234.5' -> '1234.5'), a separator occurring more than once is a thousands separator
- * ('1.234.567' -> '1234567')
+ * pasted text, normalised to the canonical text ('.' as decimal separator):
+ * - spaces and apostrophes are thousands separators and are removed
+ * - with '.' and ',' the last of them is the decimal separator ('1.234,5' and '1,234.5' -> '1234.5')
+ * - a separator occurring more than once is a thousands separator ('1.234.567' -> '1234567')
+ * - a single separator: the decimal separator of the field is decimal; the other one is a thousands separator if
+ *   exactly three digits follow ('1,234' in a '.' field -> '1234', '1,5' -> '1.5', '1.234' in a ',' field -> '1234')
  */
-export const normalizePastedText = (text: string): string => {
-  let result = text.trim().replace(/[\s  '’]/g, '').replace(/−/g, '-');
-  const [mantissa, ...exponent] = result.split(/(?=[eE])/);
+export const normalizePastedText = (text: string, decimalSeparator: DecimalSeparator = '.'): string => {
+  const cleaned = text.trim().replace(GROUP_CHARACTERS, '').replace(/\u2212/g, '-');
+  const [mantissa, ...exponent] = cleaned.split(/(?=[eE])/);
   let digits = mantissa;
   const lastDot = digits.lastIndexOf('.');
   const lastComma = digits.lastIndexOf(',');
   if (lastDot != -1 && lastComma != -1) {
-    const decimal = lastDot > lastComma ? '.' : ',';
-    const thousands = decimal == '.' ? ',' : '.';
+    const thousands = lastDot > lastComma ? ',' : '.';
     digits = digits.split(thousands).join('');
   } else {
-    for (const separator of ['.', ',']) {
-      if (digits.split(separator).length > 2) digits = digits.split(separator).join('');
+    for (const separator of ['.', ','] as const) {
+      const parts = digits.split(separator);
+      if (parts.length > 2) {
+        digits = parts.join('');
+      } else if (parts.length == 2 && separator != decimalSeparator && /^\d{3}$/.test(parts[1])) {
+        digits = parts.join(''); // the other separator before exactly three digits: thousands
+      }
     }
   }
-  result = digits.replace(',', '.') + exponent.join('');
-  return result;
+  return digits.replace(',', '.') + exponent.join('');
+};
+
+/**
+ * groups the integer digits of a canonical decimal text in threes ('1234567.891' -> '1 234 567.891' with the given
+ * symbol); texts in scientific notation stay as they are
+ */
+export const groupDigits = (text: string, symbol: string): string => {
+  if (/e/i.test(text)) return text;
+  return text.replace(/^([+-]?)(\d+)/, (_match, sign: string, integer: string) =>
+    sign + integer.replace(/\B(?=(\d{3})+$)/g, symbol),
+  );
 };
 
 /**

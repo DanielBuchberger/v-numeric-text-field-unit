@@ -17,6 +17,8 @@ export interface NumericTextFieldDefaults {
   decimalSeparator?: DecimalSeparator;
   /** BCP 47 locale (e.g. 'de-AT'), gives the decimal separator via Intl.NumberFormat if decimalSeparator is not set */
   locale?: string;
+  /** groups the digits of the unfocused, rounded display in threes (1 234 567,89); off by default */
+  groupDigits?: boolean;
   messages: NumericTextFieldMessages;
 }
 
@@ -30,6 +32,7 @@ export const DEFAULT_MESSAGES: NumericTextFieldMessages = {
 export const numericTextFieldDefaults = reactive<NumericTextFieldDefaults>({
   decimalSeparator: undefined,
   locale: undefined,
+  groupDigits: false,
   messages: { ...DEFAULT_MESSAGES },
 });
 
@@ -59,3 +62,23 @@ export const decimalSeparatorOf = (locale: string | undefined): DecimalSeparator
 /** decimal separator of a field: prop, else the defaults (decimalSeparator, then locale), else '.' */
 export const resolveDecimalSeparator = (prop: DecimalSeparator | undefined): DecimalSeparator =>
   prop ?? numericTextFieldDefaults.decimalSeparator ?? decimalSeparatorOf(numericTextFieldDefaults.locale);
+
+// narrow no-break space: the thousands separator of SI / ISO 80000, cannot be mistaken for a decimal separator
+const DEFAULT_GROUP_SYMBOL = '\u202f';
+
+/**
+ * symbol for digit grouping: the one of the locale if it is a space or an apostrophe (de-CH: ’, fr-FR: narrow space),
+ * else a narrow no-break space; '.' and ',' are never used, they could be read as decimal separator
+ */
+export const groupSymbolOf = (locale: string | undefined): string => {
+  if (!locale) return DEFAULT_GROUP_SYMBOL;
+  try {
+    const group = new Intl.NumberFormat(locale).formatToParts(1234567).find((part) => part.type == 'group')?.value;
+    return group != undefined && /^[\s\u00a0\u202f'’]$/.test(group) ? group : DEFAULT_GROUP_SYMBOL;
+  } catch {
+    return DEFAULT_GROUP_SYMBOL;
+  }
+};
+
+/** digit grouping of a field: prop, else the defaults */
+export const resolveGroupDigits = (prop: boolean | undefined): boolean => prop ?? numericTextFieldDefaults.groupDigits ?? false;
