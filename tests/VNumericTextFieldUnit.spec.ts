@@ -7,12 +7,12 @@ import type { QuantityType } from '@/plugins/unitConverter/types';
 
 type Settings = NumericTextFieldUnitSettings<QuantityType>;
 
-// the component writes the chosen unit into the bound object, so every test gets its own copy of the preset
+// every test gets its own copy of the preset
 const temperature = (extra: Partial<Settings> = {}): Settings => ({ ...structuredClone(settingsTemperature), ...extra });
 
 let wrapper: VueWrapper | undefined;
 
-const mountField = (props: { modelValue: number; settings: Settings; [key: string]: unknown }) => {
+const mountField = (props: { modelValue: number | null; settings: Settings; [key: string]: unknown }) => {
   wrapper = mount(VNumericTextFieldUnit, { props, attachTo: document.body });
   return wrapper;
 };
@@ -44,13 +44,31 @@ describe('VNumericTextFieldUnit unit switch', () => {
     expect(suffix(w)).toBe('°C');
   });
 
-  it('writes the chosen unit into the bound settings object (one-way binding, relied on by consumers)', async () => {
+  it('one-way :settings: the field switches, the bound object stays unchanged', async () => {
     const settings = reactive(temperature());
     const w = mountField({ modelValue: 293.15, settings });
     await pickUnit(w, 'K');
     expect(suffix(w)).toBe('K');
     expect(inputEl(w).value).toBe('293.15');
-    expect(settings.currentUnit?.unit).toBe('K');
+    expect(settings.currentUnit).toBeUndefined();
+    expect(settingsTemperature.currentUnit).toBeUndefined();
+  });
+
+  it('v-model:settings: the parent receives a new settings object', async () => {
+    const settings = temperature();
+    const w = mountField({
+      modelValue: 293.15,
+      settings,
+      'onUpdate:settings': (value: Settings) => w.setProps({ settings: value }),
+    });
+    await pickUnit(w, '°F');
+    const emitted = w.emitted<[Settings]>('update:settings')!;
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0][0].currentUnit?.unit).toBe('°F');
+    expect(emitted[0][0]).not.toBe(settings);
+    expect(settings.currentUnit).toBeUndefined();
+    expect(suffix(w)).toBe('°F');
+    expect(inputEl(w).value).toBe('68');
   });
 
   it('follows a current unit set by the parent', async () => {
@@ -105,8 +123,11 @@ const menuItems = () => Array.from(document.querySelectorAll<HTMLElement>('.v-li
 
 describe('VNumericTextFieldUnit unit menu', () => {
   it('Alt+ArrowDown opens the menu on the current unit, choosing returns the focus to the input', async () => {
-    const settings = reactive(temperature({ currentUnit: { unit: 'K', precision: 2 } }));
-    const w = mountField({ modelValue: 293.15, settings });
+    const w = mountField({
+      modelValue: 293.15,
+      settings: temperature({ currentUnit: { unit: 'K', precision: 2 } }),
+      'onUpdate:settings': (value: Settings) => w.setProps({ settings: value }),
+    });
     inputEl(w).focus();
     await flushPromises();
     await w.find('input').trigger('keydown', { key: 'ArrowDown', altKey: true });
@@ -118,7 +139,8 @@ describe('VNumericTextFieldUnit unit menu', () => {
     fahrenheit.click();
     await flushPromises();
     await wait();
-    expect(settings.currentUnit?.unit).toBe('°F');
+    const emitted = w.emitted<[Settings]>('update:settings')!;
+    expect(emitted[emitted.length - 1][0].currentUnit?.unit).toBe('°F');
     expect(document.activeElement).toBe(inputEl(w));
   });
 
@@ -230,5 +252,28 @@ describe('VNumericTextFieldUnit shows typed values again exactly', () => {
     inputEl(w).focus();
     await flushPromises();
     expect(inputEl(w).value).toBe('6.85');
+  });
+});
+
+describe('VNumericTextFieldUnit empty value (5.0.0)', () => {
+  it('an emptied field gives null', async () => {
+    const w = mountField({ modelValue: 293.15, settings: temperature() });
+    inputEl(w).focus();
+    await flushPromises();
+    await w.find('input').setValue('');
+    inputEl(w).blur();
+    await flushPromises();
+    expect(w.emitted('update:modelValue')).toEqual([[null]]);
+  });
+
+  it('null shows an empty field, typing gives a number again', async () => {
+    const w = mountField({ modelValue: null, settings: temperature() });
+    expect(inputEl(w).value).toBe('');
+    inputEl(w).focus();
+    await flushPromises();
+    await w.find('input').setValue('20');
+    inputEl(w).blur();
+    await flushPromises();
+    expect(w.emitted('update:modelValue')).toEqual([[293.15]]);
   });
 });

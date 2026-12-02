@@ -45,18 +45,6 @@ export const settingsVolumeFlow: NumericTextFieldUnitSettings<'volumeflow'> = {
     { unit: 'm³/s', precision: 2 },
   ],
 };
-/** @deprecated Nm³ as an operating volume flow: use settingsStandardVolumeFlow (quantity standardVolumeflow) */
-export const settingsNormVolumeFlow: NumericTextFieldUnitSettings<'volumeflow'> =
-  {
-    type: 'volumeflow',
-    label: 'Norm Volumeflow',
-    currentUnit: { unit: 'Nm³/h', precision: 2 },
-    baseUnit: 'Nm³/s',
-    units: [
-      { unit: 'Nm³/h', precision: 2 },
-      { unit: 'Nm³/s', precision: 2 },
-    ],
-  };
 export const settingsStandardVolumeFlow: NumericTextFieldUnitSettings<'standardVolumeflow'> =
   {
     type: 'standardVolumeflow',
@@ -157,3 +145,6 @@ export const settingsRatio: NumericTextFieldUnitSettings<'ratio'> = {
   baseUnit: '',
   units: [{ unit: '%', precision: 4 }],
 };
+
+/** @deprecated since 5.0.0 the same as settingsStandardVolumeFlow (quantity standardVolumeflow, no longer volumeflow) */
+export const settingsNormVolumeFlow = settingsStandardVolumeFlow;

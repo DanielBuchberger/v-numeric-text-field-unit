@@ -97,6 +97,7 @@ describe('conversion factors', () => {
     ['molarFlow', 1, 'kmol/s', 1000, 'mol/s'],
     ['molarMass', 1, 'kg/kmol', 1, 'g/mol'],
     ['molarVolume', 22.414, 'm³/kmol', 0.022414, 'm³/mol'],
+    ['standardMolarVolume', 22.414, 'Nm³/kmol', 0.022414, 'Nm³/mol'],
     ['pressure', 1, 'bar', 1e5, 'Pa'],
     ['pressure', 1, 'atm', 1013.25, 'mbar'],
     ['pressure', 1, 'hPa', 1, 'mbar'],
@@ -199,5 +200,20 @@ describe('round trips are exact (no float noise in the last digits)', () => {
           expect(Number(back.toPrecision(12))).toBe(value);
         }
       }
+  });
+});
+
+describe('standard volumes are their own quantities (5.0.0)', () => {
+  it('volumeflow and molarVolume have no Nm³ units', () => {
+    expect(getUnits('volumeflow')).toEqual(['m³/h', 'm³/s']);
+    expect(getUnits('molarVolume')).toEqual(['m³/mol', 'm³/kmol']);
+    expect(() => conv(1, 'volumeflow', 'Nm³/h', 'm³/h')).toThrow('Unknown volumeflow unit Nm³/h');
+  });
+
+  it('standardVolumeflow and standardMolarVolume carry them', () => {
+    expect(getUnits('standardVolumeflow')).toEqual(['Nm³/h', 'Nm³/s']);
+    expect(getUnits('standardMolarVolume')).toEqual(['Nm³/mol', 'Nm³/kmol']);
+    expect(getSIUnit('molarVolume')).toBe('m³/mol');
+    expect(getSIUnit('standardMolarVolume')).toBe('Nm³/mol');
   });
 });

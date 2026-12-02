@@ -284,3 +284,31 @@ describe('VNumericTextField fallback watcher', () => {
     expect(inputEl(w).value).toBe('1');
   });
 });
+
+describe('VNumericTextField empty value (5.0.0)', () => {
+  it('an emptied field gives null, without console error', async () => {
+    const errors: unknown[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => errors.push(args);
+    try {
+      const w = mountField();
+      await focus(w);
+      await w.find('input').setValue('');
+      await blur(w);
+      expect(w.emitted('update:modelValue')).toEqual([[null]]);
+      expect(inputEl(w).value).toBe('');
+      expect(errors).toEqual([]);
+    } finally {
+      console.error = original;
+    }
+  });
+
+  it('Enter on an empty field gives null', async () => {
+    const w = mountField();
+    await focus(w);
+    await w.find('input').setValue('');
+    await w.find('input').trigger('keydown', { key: 'Enter' });
+    await flushPromises();
+    expect(w.emitted('update:modelValue')).toEqual([[null]]);
+  });
+});
