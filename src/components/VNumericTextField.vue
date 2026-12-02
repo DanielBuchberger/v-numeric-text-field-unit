@@ -38,15 +38,18 @@ const numberToString = (x: number | null, round: boolean = true): string => {
   if (isValid.value == false || mouseOver.value == true) precision = undefined;
   else precision = props.integer ? 0 : round ? props.precision : undefined;
 
+  // integer: always decimal notation, the scientific one has a decimal point (4.2e7) that integer input rejects
   return numberToScientificNotation({
     value: x,
-    minExpo: props.minExpo,
-    maxExpo: props.maxExpo,
+    minExpo: props.integer ? undefined : props.minExpo,
+    maxExpo: props.integer ? undefined : props.maxExpo,
     precision,
   });
 };
 
 const input = ref<string>(numberToString(model.value));
+// last text that was a (partial) number, the fallback watcher returns to it
+let lastValidInput = isPartialNumber(input.value, props.integer) ? input.value : '';
 
 const inputElement = (): HTMLInputElement | null =>
   (textfield.value?.$el as HTMLElement | undefined)?.querySelector('input') ?? null;
@@ -96,17 +99,22 @@ const onPaste = (event: ClipboardEvent) => {
 };
 
 // fallback for edits that bypass beforeinput (Android composition, autofill, deletions): an invalid text is repaired
-// (deleting the 'e' of '1e-5' gives '15') or the edit is undone
-watch(input, (text, previous) => {
+// (deleting the 'e' of '1e-5' gives '15') or the edit is undone. It returns to the last valid text, not to the
+// previous one: the previous text can be invalid too, and two invalid texts would undo each other endlessly.
+watch(input, (text) => {
   if (text == null) {
     input.value = ''; // clearable sets null
     return;
   }
-  if (!focused.value || isPartialNumber(text, props.integer)) return;
+  if (isPartialNumber(text, props.integer)) {
+    lastValidInput = text;
+    return;
+  }
+  if (!focused.value) return;
   const caret = inputElement()?.selectionStart ?? text.length;
   const repaired = repairPartialNumber(text, caret, props.integer);
   if (repaired) setInput(repaired.text, repaired.caret);
-  else setInput(previous ?? '', Math.max(0, caret - (text.length - (previous ?? '').length)));
+  else setInput(lastValidInput, Math.max(0, caret - (text.length - lastValidInput.length)));
 });
 
 const prepareAndParseInput = () => {
@@ -120,7 +128,8 @@ const prepareAndParseInput = () => {
     if (/^e/i.test(rest)) rest = '1' + rest; // no number before e
     input.value = (sign == '-' ? '-' : '') + rest;
   }
-  return round(parseFloat(input.value));
+  const parsedValue = round(parseFloat(input.value));
+  return props.integer ? Math.round(parsedValue) : parsedValue;
 };
 
 // parses the text into the model; nothing happens if the text is unchanged since focus (parsing it again could change

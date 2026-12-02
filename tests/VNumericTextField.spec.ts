@@ -222,3 +222,65 @@ describe('VNumericTextField typing and pasting', () => {
     spy.mockRestore();
   });
 });
+
+describe('VNumericTextField integer', () => {
+  it('shows large integers in decimal notation, focused and unfocused', async () => {
+    const w = mountField({ integer: true, modelValue: 1 });
+    await focus(w);
+    await w.find('input').setValue('42e6');
+    await blur(w);
+    expect(w.emitted('update:modelValue')).toEqual([[42000000]]);
+    await w.setProps({ modelValue: 42000000 });
+    expect(inputEl(w).value).toBe('42000000');
+    await focus(w);
+    expect(inputEl(w).value).toBe('42000000');
+  });
+
+  it('cannot get a decimal into the model (42e6, then remove the exponent)', async () => {
+    const w = mountField({ integer: true, modelValue: 42000000 });
+    await focus(w);
+    await w.find('input').setValue('4.2');
+    await flushPromises();
+    expect(inputEl(w).value).toBe('42000000');
+    await blur(w);
+    expect(w.emitted('update:modelValue')).toBeUndefined();
+  });
+
+  it('rounds a committed value to an integer', async () => {
+    const w = mountField({ integer: true, modelValue: 1 });
+    await focus(w);
+    await w.find('input').setValue('25e1');
+    await blur(w);
+    expect(w.emitted('update:modelValue')).toEqual([[250]]);
+  });
+});
+
+describe('VNumericTextField fallback watcher', () => {
+  it('does not loop when the previous text was invalid too (hover, focus, remove the exponent)', async () => {
+    const errors: unknown[] = [];
+    const w = mount(VNumericTextField, {
+      props: { modelValue: 42000000, integer: true, hover: true },
+      attachTo: document.body,
+      global: { config: { errorHandler: (error: unknown) => errors.push(error) } },
+    });
+    wrapper = w;
+    await w.find('input').trigger('mouseover'); // 4.3.0 showed 4.2e7 here, invalid for integer input
+    await focus(w);
+    await w.find('input').setValue('4.2');
+    await flushPromises();
+    expect(errors).toEqual([]);
+    expect(inputEl(w).value).toBe('42000000');
+    await blur(w);
+    expect(w.emitted('update:modelValue')).toBeUndefined();
+  });
+
+  it('returns to the last valid text, not to an invalid previous one', async () => {
+    const w = mountField({ modelValue: 1 });
+    await focus(w);
+    (w.vm as unknown as { input: string }).input = '1.2.3'; // invalid text set from outside
+    await flushPromises();
+    await w.find('input').setValue('1x');
+    await flushPromises();
+    expect(inputEl(w).value).toBe('1');
+  });
+});
