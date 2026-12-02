@@ -151,11 +151,53 @@ describe('conversion factors', () => {
     expect(conv(3.6, 'massflow', 't/h', 'kg/s')).toBe(1);
     expect(conv(1, 'massflow', 'kg/s', 't/h')).toBe(3.6);
     expect(conv(68, 'temperature', '°F', '°C')).toBe(20);
+    expect(conv(280, 'temperature', 'K', '°C')).toBe(6.85); // 6.85000000000002 before 4.4.0
+    expect(conv(273.151, 'temperature', 'K', '°C')).toBe(0.001);
+    expect(conv(273.15, 'temperature', 'K', '°C')).toBe(0);
+  });
+
+  it('two-decimal temperatures survive the round trip through K exactly', () => {
+    for (let hundredths = -5000; hundredths <= 150000; hundredths += 7) {
+      const celsius = hundredths / 100;
+      const kelvin = conv(celsius, 'temperature', '°C', 'K');
+      expect(conv(kelvin, 'temperature', 'K', '°C')).toBe(celsius);
+      const fahrenheit = conv(celsius, 'temperature', '°C', '°F');
+      expect(conv(fahrenheit, 'temperature', '°F', '°C')).toBeCloseTo(celsius, 10);
+    }
   });
 
   it('keeps the significant digits of small and large values', () => {
     expect(conv(1.23456789e-9, 'length', 'm', 'm')).toBe(1.23456789e-9);
     expect(conv(1.23456789e-9, 'length', 'km', 'm')).toBe(1.23456789e-6);
     expect(conv(9.87654321e20, 'energy', 'J', 'kJ')).toBe(9.87654321e17);
+  });
+});
+
+describe('round trips are exact (no float noise in the last digits)', () => {
+  // values as typed: up to 3 decimals, a few magnitudes
+  const typed: number[] = [];
+  for (let i = -997; i <= 20011; i += 37) for (const d of [1, 10, 100, 1000]) typed.push(i / d);
+
+  it.each(QUANTITY_TYPES.filter((type) => type != 'temperature'))('%s: every unit pair, 15 digits', (type) => {
+    const units = unitsOf(type);
+    for (const shown of units)
+      for (const base of units) {
+        for (const value of typed) {
+          const back = conv(conv(value, type, shown, base), type, base, shown);
+          expect(Number(back.toPrecision(15))).toBe(value);
+        }
+      }
+  });
+
+  it('temperature: every unit pair, 12 digits (the full display of the field)', () => {
+    const units = unitsOf('temperature');
+    for (const shown of units)
+      for (const base of units) {
+        for (const value of typed) {
+          const back = conv(conv(value, 'temperature', shown, base), 'temperature', base, shown);
+          if (Math.abs(value) < 1) continue; // close to 0 after a zero point shift: see the typed value cache of the field
+          expect(Number(back.toPrecision(12))).toBe(value);
+        }
+      }
   });
 });

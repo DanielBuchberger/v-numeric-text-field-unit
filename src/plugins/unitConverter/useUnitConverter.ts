@@ -15,9 +15,15 @@ const unitDefinition = (type: QuantityType, unit: string): Required<UnitDefiniti
   if (definition == undefined) {
     throw new Error(`Unknown ${type} unit ${unit}`);
   }
-  return typeof definition == 'number'
-    ? { factor: definition, offset: 0 }
-    : { factor: definition.factor, offset: definition.offset ?? 0 };
+  if (typeof definition != 'number') {
+    return { factor: definition.factor, divisor: definition.divisor ?? 1, offset: definition.offset ?? 0 };
+  }
+  // 1e-3, 1e-6, ...: dividing by 1000 is exact to the last bit, multiplying by the binary 0.001 is not
+  const inverse = Math.round(1 / definition);
+  if (definition < 1 && Math.abs(1 / definition - inverse) < 1e-9 * inverse) {
+    return { factor: 1, divisor: inverse, offset: 0 };
+  }
+  return { factor: definition, divisor: 1, offset: 0 };
 };
 
 /** rounds to decimal places, shifting in the exponent like lodash.round (1.005 -> 1.01, not 1) */
@@ -42,17 +48,26 @@ const round = (value: number | string, precision?: number): number => {
   return roundDecimals(number, precision);
 };
 
+/** rounds to 15 significant digits of scale, i.e. to the precision the operands of a subtraction had */
+const roundRelativeTo = (value: number, scale: number): number => {
+  if (!Number.isFinite(value) || !Number.isFinite(scale) || scale == 0) return value;
+  return roundDecimals(value, 14 - Math.floor(Math.log10(Math.abs(scale))));
+};
+
 /**
- * converts between two units of a quantity; the SI value and the result are rounded to 15 significant digits,
- * so the subtraction of a zero point offset does not lift float noise into the result (68 °F -> 20 °C, not
- * 20.0000000000001 °C)
+ * converts between two units of a quantity; the SI value and the result are rounded to 15 significant digits.
+ * Subtracting a zero point offset cancels leading digits, so that result is rounded relative to the larger operand:
+ * 280 K -> 6.85 °C (not 6.85000000000002), 273.151 K -> 0.001 °C
  */
 const convert = <T extends QuantityType>(value: number, type: T, from: Unit<T>, to: Unit<T>): number => {
   const source = unitDefinition(type, from);
   const target = unitDefinition(type, to);
   if (from == to) return value;
-  const si = round((value + source.offset) * source.factor);
-  return round(si / target.factor - target.offset);
+  // adding or subtracting a zero point cancels leading digits when the signs differ: round relative to the larger
+  // operand, then the result has the precision its operands had (-373.119 °C + 273.15 -> -99.969 K exactly)
+  const shift = (x: number, offset: number) => (offset == 0 ? x : roundRelativeTo(x + offset, Math.max(Math.abs(x), Math.abs(offset))));
+  const si = (shift(value, source.offset) * source.factor) / source.divisor;
+  return shift((si * target.divisor) / target.factor, -target.offset);
 };
 
 const getSIUnit = <T extends QuantityType>(type: T): Unit<T> => quantity(type).si as Unit<T>;
