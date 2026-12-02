@@ -46,7 +46,8 @@ const currentUnitSettings = computed(
   () => settings.value.currentUnit ?? settings.value.units[0],
 );
 const currentUnit = computed(() => currentUnitSettings.value.unit);
-const currentPrecision = computed(() => currentUnitSettings.value.precision);
+// precision of the unit, else the precision prop of the field (was ignored before 4.3.1)
+const currentPrecision = computed(() => currentUnitSettings.value.precision ?? props.precision);
 
 const changeUnit = (unit: UnitSettings<QuantityType>) => {
   // mutates the bound settings object on purpose: consumers (P146) read currentUnit from their own object after a
@@ -238,6 +239,7 @@ defineExpose({ numerictextfield });
             aria-label="Change unit (Alt+ArrowDown)"
             class="switch-unit-button"
             role="button"
+            style="pointer-events: auto"
             :tabindex="-1"
           >
             mdi-menu-down
@@ -258,8 +260,4 @@ defineExpose({ numerictextfield });
   </v-numeric-text-field>
 </template>
 
-<style scoped>
-.switch-unit-button {
-  pointer-events: auto;
-}
-</style>
+<!-- no <style>: the library build puts styles into a CSS file that consumers never import, so the rule above is inline -->
