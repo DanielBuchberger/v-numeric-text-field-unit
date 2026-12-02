@@ -41,6 +41,7 @@ const props = withDefaults(defineProps<Props>(), {
   hover: true,
   hideUnit: false,
   decimalSeparator: undefined,
+  groupDigits: undefined,
 });
 
 const separator = computed(() => resolveDecimalSeparator(props.decimalSeparator));
@@ -237,6 +238,7 @@ defineExpose({ numerictextfield });
     :max-expo="props.maxExpo"
     :min-expo="props.minExpo"
     :decimal-separator="props.decimalSeparator"
+    :group-digits="props.groupDigits"
     :precision="currentPrecision"
     :rules="rules"
     :suffix="props.hideUnit ? undefined : currentUnit"

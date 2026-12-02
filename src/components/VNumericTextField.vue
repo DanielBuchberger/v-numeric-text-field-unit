@@ -9,8 +9,15 @@ import {
   repairPartialNumber,
   toCanonicalText,
   toDisplayText,
+  groupDigits,
 } from '@/utils/numberInput';
-import { resolveDecimalSeparator, type DecimalSeparator } from '@/config';
+import {
+  numericTextFieldDefaults,
+  groupSymbolOf,
+  resolveDecimalSeparator,
+  resolveGroupDigits,
+  type DecimalSeparator,
+} from '@/config';
 
 const model = defineModel<number | null>({ default: 0 });
 
@@ -22,6 +29,8 @@ export interface Props {
   hover?: boolean;
   /** '.' or ','; default from setNumericTextFieldDefaults (decimalSeparator, else locale, else '.') */
   decimalSeparator?: DecimalSeparator;
+  /** groups the digits of the unfocused display (1 234 567,89); default from setNumericTextFieldDefaults (off) */
+  groupDigits?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -31,12 +40,15 @@ const props = withDefaults(defineProps<Props>(), {
   integer: false,
   hover: true,
   decimalSeparator: undefined,
+  groupDigits: undefined,
 });
 
 // display and input use the separator, all checks and parsing work on the canonical text with '.'
 const separator = computed(() => resolveDecimalSeparator(props.decimalSeparator));
 const display = (canonical: string) => toDisplayText(canonical, separator.value);
 const isValidText = (text: string) => isPartialNumber(toCanonicalText(text), props.integer);
+const grouping = computed(() => resolveGroupDigits(props.groupDigits));
+const groupSymbol = computed(() => groupSymbolOf(numericTextFieldDefaults.locale));
 
 const { numberToScientificNotation, round } = useUnitConverter();
 
@@ -60,14 +72,14 @@ const numberToString = (x: number | null, round: boolean = true): string => {
   if (precision == undefined && Number.isFinite(x)) x = Number(x.toPrecision(FULL_DISPLAY_DIGITS));
 
   // integer: always decimal notation, the scientific one has a decimal point (4.2e7) that integer input rejects
-  return display(
-    numberToScientificNotation({
-      value: x,
-      minExpo: props.integer ? undefined : props.minExpo,
-      maxExpo: props.integer ? undefined : props.maxExpo,
-      precision,
-    }),
-  );
+  const canonical = numberToScientificNotation({
+    value: x,
+    minExpo: props.integer ? undefined : props.minExpo,
+    maxExpo: props.integer ? undefined : props.maxExpo,
+    precision,
+  });
+  // grouped only in the rounded display; the full display (focus, hover) is the text that is edited
+  return display(precision != undefined && grouping.value ? groupDigits(canonical, groupSymbol.value) : canonical);
 };
 
 const input = ref<string>(numberToString(model.value));
@@ -105,7 +117,9 @@ const onBeforeInput = (event: Event) => {
   if (inputEvent.inputType == 'insertFromPaste') return; // handled by onPaste
   const element = inputEvent.target as HTMLInputElement;
   const canonical =
-    inputEvent.inputType == 'insertFromDrop' ? normalizePastedText(inputEvent.data) : normalizeTypedText(inputEvent.data);
+    inputEvent.inputType == 'insertFromDrop'
+      ? normalizePastedText(inputEvent.data, separator.value)
+      : normalizeTypedText(inputEvent.data);
   const text = display(canonical);
   const start = element.selectionStart ?? element.value.length;
   const end = element.selectionEnd ?? start;
@@ -120,7 +134,7 @@ const onPaste = (event: ClipboardEvent) => {
   const pasted = event.clipboardData?.getData('text/plain');
   if (pasted == undefined) return;
   event.preventDefault();
-  insertText(event.target as HTMLInputElement, display(normalizePastedText(pasted)));
+  insertText(event.target as HTMLInputElement, display(normalizePastedText(pasted, separator.value)));
 };
 
 // fallback for edits that bypass beforeinput (Android composition, autofill, deletions): an invalid text is repaired
@@ -220,8 +234,8 @@ const validate = () => {
   return textfield.value?.isValid;
 };
 
-// a changed separator (e.g. language switch) is shown at once
-watch(separator, () => {
+// a changed separator or grouping (e.g. language switch) is shown at once
+watch([separator, grouping, groupSymbol], () => {
   input.value = numberToString(model.value, !focused.value);
   if (focused.value) inputOnFocus = input.value;
 });

@@ -119,7 +119,14 @@ const value = ref(0)
 - Only text that is a number or can still become one is accepted while typing (`-`, `1.`, `1e-` are fine,
   `1.2.3` or letters are not). A typed `.` or `,` becomes the decimal separator of the field.
 - Pasted text is normalised: spaces and apostrophes as thousands separators are removed, with `.` and `,` the
-  last one is the decimal separator (`1.234,5` and `1,234.5` become 1234.5).
+  last one is the decimal separator (`1.234,5` and `1,234.5` become 1234.5), a separator occurring more than once is
+  a thousands separator. A single separator: the decimal separator of the field is decimal, the other one is a
+  thousands separator if exactly three digits follow (`1,234` is 1234 in a `.` field, `1,5` is 1.5).
+- `group-digits` (or `groupDigits` in `setNumericTextFieldDefaults`, off by default) groups the digits of the
+  unfocused display in threes: `1 234 567,89`. The symbol is a narrow no-break space, or the space / apostrophe of
+  `locale` (de-CH: `1'234'567.89`); `.` and `,` are never used, they could be read as decimal separator. The focused
+  field is edited without grouping. Values beyond `maxExpo` (default 5) are shown in scientific notation, raise it
+  to group large values.
 - The model is updated when the field loses the focus or on <kbd>Enter</kbd>. <kbd>Escape</kbd> discards the edit.
 - Outside the exponent range `minExpo`…`maxExpo` (default -3…5) values are shown in scientific notation (`1.5e-6`).
   The focused field shows the full value, the unfocused one the value rounded to `precision`.
@@ -155,7 +162,7 @@ setNumericTextFieldDefaults({
 <VNumericTextFieldUnit v-model="value" :settings="settings" decimal-separator="," />
 ```
 
-Own validation `rules` get the text of the field; read it with `parseNumberText`, which accepts both separators:
+Own validation `rules` get the text of the field; read it with `parseNumberText`, which accepts both separators and digit grouping:
 
 ```typescript
 import { parseNumberText } from '@enrag/v-numeric-text-field-unit'
