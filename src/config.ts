@@ -19,6 +19,12 @@ export interface NumericTextFieldDefaults {
   locale?: string;
   /** groups the digits of the unfocused, rounded display in threes (1 234 567,89); off by default */
   groupDigits?: boolean;
+  /**
+   * symbol of the digit grouping, e.g. '.' (1.234.567,89), ',' (1,234,567.89), ' ', "'"; never the decimal separator
+   * of the field (then the one of locale is used). Not set: a space or apostrophe of locale, else a narrow no-break
+   * space
+   */
+  groupSymbol?: string;
   messages: NumericTextFieldMessages;
 }
 
@@ -33,6 +39,7 @@ export const numericTextFieldDefaults = reactive<NumericTextFieldDefaults>({
   decimalSeparator: undefined,
   locale: undefined,
   groupDigits: false,
+  groupSymbol: undefined,
   messages: { ...DEFAULT_MESSAGES },
 });
 
@@ -82,3 +89,13 @@ export const groupSymbolOf = (locale: string | undefined): string => {
 
 /** digit grouping of a field: prop, else the defaults */
 export const resolveGroupDigits = (prop: boolean | undefined): boolean => prop ?? numericTextFieldDefaults.groupDigits ?? false;
+
+/**
+ * group symbol of a field: prop, else groupSymbol of the defaults, else the one of locale (groupSymbolOf). A symbol
+ * equal to the decimal separator, a digit, a sign or 'e' would make the number unreadable and is ignored
+ */
+export const resolveGroupSymbol = (prop: string | undefined, decimalSeparator: DecimalSeparator): string => {
+  const symbol = prop ?? numericTextFieldDefaults.groupSymbol;
+  if (symbol && symbol.length == 1 && symbol != decimalSeparator && !/[\d+\-eE]/.test(symbol)) return symbol;
+  return groupSymbolOf(numericTextFieldDefaults.locale);
+};
