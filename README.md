@@ -136,10 +136,11 @@ const value = ref(0)
   a thousands separator. A single separator: the decimal separator of the field is decimal, the other one is a
   thousands separator if exactly three digits follow (`1,234` is 1234 in a `.` field, `1,5` is 1.5).
 - `group-digits` (or `groupDigits` in `setNumericTextFieldDefaults`, off by default) groups the digits of the
-  unfocused display in threes: `1 234 567,89`. The symbol is a narrow no-break space, or the space / apostrophe of
-  `locale` (de-CH: `1'234'567.89`); `.` and `,` are never used, they could be read as decimal separator. The focused
-  field is edited without grouping. Values beyond `maxExpo` (default 5) are shown in scientific notation, raise it
-  to group large values.
+  unfocused display in threes: `1 234 567,89`. The symbol is `group-symbol` (or `groupSymbol` in
+  `setNumericTextFieldDefaults`, e.g. `.` for `1.234.567,89`, `,` for `1,234,567.89`, `'`), never the decimal
+  separator of the field; without one (or when it equals the decimal separator) a narrow no-break space or the
+  space / apostrophe of `locale` (de-CH: `1'234'567.89`). The focused field is edited without grouping. Values
+  beyond `maxExpo` (default 5) are shown in scientific notation, raise it to group large values.
 - The model is updated when the field loses the focus or on <kbd>Enter</kbd>. <kbd>Escape</kbd> discards the edit.
 - Outside the exponent range `minExpo`…`maxExpo` (default -3…5) values are shown in scientific notation (`1.5e-6`).
   The focused field shows the full value, the unfocused one the value rounded to `precision`.
@@ -175,7 +176,7 @@ setNumericTextFieldDefaults({
 <VNumericTextFieldUnit v-model="value" :settings="settings" decimal-separator="," />
 ```
 
-Own validation `rules` get the text of the field; read it with `parseNumberText`, which accepts both separators and digit grouping:
+Own validation `rules` get the text of the field; read it with `parseNumberText`, which accepts both separators and digit grouping (with `.` or `,` as group symbol pass the symbol of the field as second argument; by default the one of `setNumericTextFieldDefaults` is used):
 
 ```typescript
 import { parseNumberText } from '@enrag/v-numeric-text-field-unit'

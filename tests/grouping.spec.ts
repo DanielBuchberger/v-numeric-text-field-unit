@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import VNumericTextField from '@/components/VNumericTextField.vue';
 import VNumericTextFieldUnit from '@/components/VNumericTextFieldUnit.vue';
-import { DEFAULT_MESSAGES, groupSymbolOf, setNumericTextFieldDefaults } from '@/config';
+import { DEFAULT_MESSAGES, groupSymbolOf, resolveGroupSymbol, setNumericTextFieldDefaults } from '@/config';
 import { groupDigits, normalizePastedText, parseNumberText } from '@/utils/numberInput';
 import type { NumericTextFieldUnitSettings } from '@/types/unitsettings';
 import type { QuantityType } from '@/plugins/unitConverter/types';
@@ -15,7 +15,13 @@ afterEach(() => {
   wrapper?.unmount();
   wrapper = undefined;
   document.body.innerHTML = '';
-  setNumericTextFieldDefaults({ decimalSeparator: undefined, locale: undefined, groupDigits: false, messages: DEFAULT_MESSAGES });
+  setNumericTextFieldDefaults({
+    decimalSeparator: undefined,
+    locale: undefined,
+    groupDigits: false,
+    groupSymbol: undefined,
+    messages: DEFAULT_MESSAGES,
+  });
 });
 
 const mountField = (props: Record<string, unknown> = {}) => {
@@ -168,6 +174,83 @@ describe('VNumericTextFieldUnit grouping', () => {
     });
     expect(inputEl(wrapper).value).toBe(`101${NNBSP}325`);
     await wrapper.setProps({ settings: { ...settings, min: 2000 } }); // triggers a validation of the grouped text
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('Input below minimum');
+    await wrapper.setProps({ settings: { ...settings, min: 200000 } });
+    await flushPromises();
+    expect(wrapper.text()).toContain('Input below minimum value of 200000 Pa');
+  });
+});
+
+describe('group symbol (5.1.0)', () => {
+  it('resolveGroupSymbol: prop, defaults, never the decimal separator', () => {
+    expect(resolveGroupSymbol('.', ',')).toBe('.');
+    expect(resolveGroupSymbol(',', '.')).toBe(',');
+    expect(resolveGroupSymbol('.', '.')).toBe(NNBSP); // would read as decimal point
+    expect(resolveGroupSymbol(',', ',')).toBe(NNBSP);
+    expect(resolveGroupSymbol('1', '.')).toBe(NNBSP);
+    expect(resolveGroupSymbol('e', '.')).toBe(NNBSP);
+    setNumericTextFieldDefaults({ groupSymbol: "'" });
+    expect(resolveGroupSymbol(undefined, '.')).toBe("'");
+    expect(resolveGroupSymbol(' ', '.')).toBe(' '); // prop wins
+  });
+
+  it.each([
+    // [group symbol, decimal separator, display]
+    ['.', ',', '1.234.567,89'],
+    [',', '.', '1,234,567.89'],
+    [' ', ',', '1 234 567,89'],
+    ["'", '.', "1'234'567.89"],
+    ['.', '.', `1${NNBSP}234${NNBSP}567.89`], // collision: symbol of the locale
+  ] as const)('%j with decimal %j -> %j', (groupSymbol, decimalSeparator, expected) => {
+    const w = mountField({ groupDigits: true, groupSymbol, decimalSeparator });
+    expect(inputEl(w).value).toBe(expected);
+  });
+
+  it("'.' grouping: editing is ungrouped, blur groups again, the value is unchanged", async () => {
+    const w = mountField({ groupDigits: true, groupSymbol: '.', decimalSeparator: ',' });
+    await focus(w);
+    expect(inputEl(w).value).toBe('1234567,891');
+    await blur(w);
+    expect(inputEl(w).value).toBe('1.234.567,89');
+    expect(w.emitted('update:modelValue')).toBeUndefined();
+  });
+
+  it('follows the defaults (language switch)', async () => {
+    const w = mountField();
+    setNumericTextFieldDefaults({ groupDigits: true, groupSymbol: '.', decimalSeparator: ',' });
+    await flushPromises();
+    expect(inputEl(w).value).toBe('1.234.567,89');
+    setNumericTextFieldDefaults({ groupSymbol: ',', decimalSeparator: '.' });
+    await flushPromises();
+    expect(inputEl(w).value).toBe('1,234,567.89');
+  });
+
+  it('parseNumberText with the group symbol of the field', () => {
+    expect(parseNumberText('1.234.567,89', '.')).toBe(1234567.89);
+    expect(parseNumberText('1,234,567.89', ',')).toBe(1234567.89);
+    expect(parseNumberText('1,5', '.')).toBe(1.5);
+    expect(parseNumberText(`1${NNBSP}234,5`)).toBe(1234.5);
+  });
+
+  it('parseNumberText uses the group symbol of the defaults', () => {
+    setNumericTextFieldDefaults({ groupSymbol: '.', decimalSeparator: ',' });
+    expect(parseNumberText('1.234,5')).toBe(1234.5);
+  });
+
+  it('VNumericTextFieldUnit validates a text grouped with .', async () => {
+    const settings = {
+      type: 'pressure',
+      baseUnit: 'Pa',
+      min: 1000,
+      units: [{ unit: 'Pa', precision: 0 }],
+    } as unknown as NumericTextFieldUnitSettings<QuantityType>;
+    wrapper = mount(VNumericTextFieldUnit, {
+      props: { modelValue: 101325, settings, groupDigits: true, groupSymbol: '.', decimalSeparator: ',' },
+      attachTo: document.body,
+    });
+    expect(inputEl(wrapper).value).toBe('101.325');
+    await wrapper.setProps({ settings: { ...settings, min: 2000 } }); // 101.325 must not be read as 101,325
     await flushPromises();
     expect(wrapper.text()).not.toContain('Input below minimum');
     await wrapper.setProps({ settings: { ...settings, min: 200000 } });

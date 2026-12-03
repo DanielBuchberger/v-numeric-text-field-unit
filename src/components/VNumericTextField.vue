@@ -11,13 +11,7 @@ import {
   toDisplayText,
   groupDigits,
 } from '@/utils/numberInput';
-import {
-  numericTextFieldDefaults,
-  groupSymbolOf,
-  resolveDecimalSeparator,
-  resolveGroupDigits,
-  type DecimalSeparator,
-} from '@/config';
+import { resolveDecimalSeparator, resolveGroupDigits, resolveGroupSymbol, type DecimalSeparator } from '@/config';
 
 const model = defineModel<number | null>({ default: 0 });
 
@@ -31,6 +25,8 @@ export interface Props {
   decimalSeparator?: DecimalSeparator;
   /** groups the digits of the unfocused display (1 234 567,89); default from setNumericTextFieldDefaults (off) */
   groupDigits?: boolean;
+  /** symbol of the grouping ('.', ',', ' ', "'"), never the decimal separator; default from setNumericTextFieldDefaults */
+  groupSymbol?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -41,6 +37,7 @@ const props = withDefaults(defineProps<Props>(), {
   hover: true,
   decimalSeparator: undefined,
   groupDigits: undefined,
+  groupSymbol: undefined,
 });
 
 // display and input use the separator, all checks and parsing work on the canonical text with '.'
@@ -48,7 +45,7 @@ const separator = computed(() => resolveDecimalSeparator(props.decimalSeparator)
 const display = (canonical: string) => toDisplayText(canonical, separator.value);
 const isValidText = (text: string) => isPartialNumber(toCanonicalText(text), props.integer);
 const grouping = computed(() => resolveGroupDigits(props.groupDigits));
-const groupSymbol = computed(() => groupSymbolOf(numericTextFieldDefaults.locale));
+const groupSymbol = computed(() => resolveGroupSymbol(props.groupSymbol, separator.value));
 
 const { numberToScientificNotation, round } = useUnitConverter();
 
@@ -78,8 +75,10 @@ const numberToString = (x: number | null, round: boolean = true): string => {
     maxExpo: props.integer ? undefined : props.maxExpo,
     precision,
   });
-  // grouped only in the rounded display; the full display (focus, hover) is the text that is edited
-  return display(precision != undefined && grouping.value ? groupDigits(canonical, groupSymbol.value) : canonical);
+  // grouped only in the rounded display; the full display (focus, hover) is the text that is edited. Grouped after
+  // the decimal separator is set, so a '.' as group symbol is not turned into a decimal comma
+  const text = display(canonical);
+  return precision != undefined && grouping.value ? groupDigits(text, groupSymbol.value) : text;
 };
 
 const input = ref<string>(numberToString(model.value));

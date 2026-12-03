@@ -4,7 +4,7 @@
 // All checks work on the canonical text with '.' as decimal separator. The field shows the display text with the
 // configured separator; both have the same length, so caret positions carry over.
 
-import type { DecimalSeparator } from '@/config';
+import { resolveDecimalSeparator, resolveGroupSymbol, type DecimalSeparator } from '@/config';
 
 /** display text -> canonical text ('.' as decimal separator) */
 export const toCanonicalText = (text: string): string => text.replace(/,/g, '.');
@@ -13,8 +13,19 @@ export const toCanonicalText = (text: string): string => text.replace(/,/g, '.')
 export const toDisplayText = (text: string, separator: DecimalSeparator): string =>
   separator == ',' ? text.replace(/\./g, ',') : text;
 
-/** parses a display text with '.' or ',' as decimal separator and optional digit grouping, e.g. for validation rules */
-export const parseNumberText = (text: string): number => parseFloat(toCanonicalText(text.replace(GROUP_CHARACTERS, '')));
+/**
+ * parses a display text with '.' or ',' as decimal separator and optional digit grouping, e.g. for validation rules.
+ * groupSymbol: the group symbol of the field (default: the one of the defaults, resolveGroupSymbol); needed when it
+ * is '.' or ',' (1.234,5), spaces and apostrophes are always removed
+ */
+export const parseNumberText = (
+  text: string,
+  groupSymbol: string = resolveGroupSymbol(undefined, resolveDecimalSeparator(undefined)),
+): number => {
+  let cleaned = text.replace(GROUP_CHARACTERS, '');
+  if (groupSymbol == '.' || groupSymbol == ',') cleaned = cleaned.split(groupSymbol).join('');
+  return parseFloat(toCanonicalText(cleaned));
+};
 
 const PARTIAL_NUMBER = /^[+-]?\d*(\.\d*)?(e[+-]?\d*)?$/i;
 const PARTIAL_INTEGER = /^[+-]?\d*(e\+?\d*)?$/i;

@@ -16,7 +16,12 @@ import type { QuantityType, Unit } from '@/plugins/unitConverter/types';
 import VNumericTextField from './VNumericTextField.vue';
 import type { Props as PropsNumeric } from './VNumericTextField.vue';
 import { useUnitConverter } from '@/plugins/unitConverter/useUnitConverter';
-import { numericTextFieldDefaults, resolveDecimalSeparator, type NumericTextFieldMessages } from '@/config';
+import {
+  numericTextFieldDefaults,
+  resolveDecimalSeparator,
+  resolveGroupSymbol,
+  type NumericTextFieldMessages,
+} from '@/config';
 import { parseNumberText, toDisplayText } from '@/utils/numberInput';
 
 defineOptions({
@@ -42,9 +47,12 @@ const props = withDefaults(defineProps<Props>(), {
   hideUnit: false,
   decimalSeparator: undefined,
   groupDigits: undefined,
+  groupSymbol: undefined,
 });
 
 const separator = computed(() => resolveDecimalSeparator(props.decimalSeparator));
+// the rules read the display text, which can be grouped with '.' or ','
+const groupSymbol = computed(() => resolveGroupSymbol(props.groupSymbol, separator.value));
 const messages = computed(() => ({ ...numericTextFieldDefaults.messages, ...props.messages }));
 // a limit in a validation message, with the decimal separator of the field
 const formatLimit = (value: number) => toDisplayText(String(value).replace('e+', 'e'), separator.value);
@@ -102,7 +110,7 @@ const convertLimit = (limit: number) =>
 
 const minRule = (v: string) => {
   if (settings.value.min == undefined) return true;
-  const float = parseNumberText(v);
+  const float = parseNumberText(v, groupSymbol.value);
   const minConverted = convertLimit(settings.value.min);
   return (
     float >= minConverted ||
@@ -112,7 +120,7 @@ const minRule = (v: string) => {
 
 const maxRule = (v: string) => {
   if (settings.value.max == undefined) return true;
-  const float = parseNumberText(v);
+  const float = parseNumberText(v, groupSymbol.value);
   const maxConverted = convertLimit(settings.value.max);
   return (
     float <= maxConverted ||
@@ -244,6 +252,7 @@ defineExpose({ numerictextfield });
     :min-expo="props.minExpo"
     :decimal-separator="props.decimalSeparator"
     :group-digits="props.groupDigits"
+    :group-symbol="props.groupSymbol"
     :precision="currentPrecision"
     :rules="rules"
     :suffix="props.hideUnit ? undefined : currentUnit"
